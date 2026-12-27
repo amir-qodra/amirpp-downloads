@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld('amirppDesktop', {
     ipcRenderer.on('update:status', h);
     return () => ipcRenderer.removeListener('update:status', h);
   },
+  channelConnect: (payload) => ipcRenderer.invoke('channel:connect', payload),
+  channelStatus: (payload) => ipcRenderer.invoke('channel:status', payload),
+  channelSend: (payload) => ipcRenderer.invoke('channel:send', payload),
+  channelStop: () => ipcRenderer.invoke('channel:stop'),
+  channelList: () => ipcRenderer.invoke('channel:list'),
+  onChannelLog: (cb) => { ipcRenderer.on('channel:log', (_e, row) => cb(row)); },
   onScrapeProgress: (cb) => {
     const h = (_e, data) => { try { cb(data); } catch { /* ignore */ } };
     ipcRenderer.on('wa:scrape-progress', h);
