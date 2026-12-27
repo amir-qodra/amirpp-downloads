@@ -25,7 +25,8 @@
       "preload.js",
       "wa-scan.js",
       "tray.png",
-      "package.json"
+      "package.json",
+      "build/icon.ico"
     ],
     "win": {
       "target": [
@@ -36,7 +37,8 @@
           ]
         }
       ],
-      "signAndEditExecutable": false
+      "signAndEditExecutable": false,
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": true,
@@ -46,7 +48,9 @@
       "shortcutName": "Amir++ Sender",
       "allowElevation": true,
       "runAfterFinish": true,
-      "artifactName": "Amir-Sender-Setup-${version}.exe"
+      "artifactName": "Amir-Sender-Setup-${version}.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "artifactName": "Amir-Sender-Setup-${version}.${ext}"
   }
