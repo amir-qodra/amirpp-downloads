@@ -6,14 +6,14 @@ const fs = require('fs');
 const path = require('path');
 
 const LOGIN_URL = {
-  facebook: 'https://www.facebook.com/login.php',
-  instagram: 'https://www.instagram.com/accounts/login/',
+  facebook: 'https://business.facebook.com/login',
+  instagram: 'https://business.facebook.com/login',
   whatsapp: 'https://web.whatsapp.com/',
 };
 
 const HOME_URL = {
-  facebook: 'https://www.messenger.com/',
-  instagram: 'https://www.instagram.com/direct/inbox/',
+  facebook: 'https://business.facebook.com/latest/home',
+  instagram: 'https://business.facebook.com/latest/home',
   whatsapp: 'https://web.whatsapp.com/',
 };
 
@@ -25,7 +25,11 @@ const PROBE = {
       const title = (document.title || '').trim();
       const links = [...document.querySelectorAll('a[href*="profile.php?id="], a[href*="/pages/"]')]
         .map((a) => (a.textContent || '').trim()).filter((t) => t && t.length < 60);
-      return { loggedIn: !login && !!document.querySelector('[role="navigation"], [aria-label]'), title, pages: [...new Set(links)].slice(0, 30) };
+      const ads = [...document.querySelectorAll('a[href*="act="], a[href*="/adaccount/"]')]
+        .map((a) => ((a.getAttribute('href') || '').match(/act=(\d+)/) || [])[1] || (a.textContent || '').trim())
+        .filter(Boolean);
+      const biz = (document.querySelector('[aria-label*="Business"], [data-testid*="biz"]') || {}).textContent || '';
+      return { loggedIn: !login && !!document.querySelector('[role="navigation"], [aria-label]'), title, biz: (biz || '').trim().slice(0, 80), pages: [...new Set(links)].slice(0, 30), adAccounts: [...new Set(ads)].slice(0, 20) };
     } catch (e) { return { loggedIn: false, title: '', pages: [] }; }
   })()`,
   instagram: `(() => {
