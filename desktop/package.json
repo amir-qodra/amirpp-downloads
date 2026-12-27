@@ -1,7 +1,7 @@
 {
   "name": "amirpp-campaigns",
   "productName": "Amir++ Sender",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Amir++ Sender desktop app",
   "main": "main.js",
   "author": "Amir++ Sender",
@@ -53,5 +53,8 @@
       "uninstallerIcon": "build/icon.ico"
     },
     "artifactName": "Amir-Sender-Setup-${version}.${ext}"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }
