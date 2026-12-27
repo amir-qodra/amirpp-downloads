@@ -1,0 +1,54 @@
+{
+  "name": "amirpp-campaigns",
+  "productName": "Amir++ Sender",
+  "version": "1.0.14",
+  "description": "Amir++ Sender desktop app",
+  "main": "main.js",
+  "author": "Amir++ Sender",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^32.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.amirpp.campaigns",
+    "productName": "Amir++ Sender",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "wa-scan.js",
+      "tray.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Amir++ Sender",
+      "allowElevation": true,
+      "runAfterFinish": true,
+      "artifactName": "Amir-Sender-Setup-${version}.exe"
+    },
+    "artifactName": "Amir-Sender-Setup-${version}.${ext}"
+  }
+}
