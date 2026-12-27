@@ -592,6 +592,26 @@ function isNewer(remote, local) {
   return false;
 }
 
+let autoUpdater = null;
+try {
+  autoUpdater = require('electron-updater').autoUpdater;
+} catch {
+  autoUpdater = null;
+}
+
+if (autoUpdater) {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  try { autoUpdater.setFeedURL({ provider: 'generic', url: APP_URL + '/updates' }); } catch { /* ignore */ }
+  autoUpdater.on('update-available', (info) => updateStatus({ phase: 'available', version: (info && info.version) || '' }));
+  autoUpdater.on('download-progress', (pr) => updateStatus({ phase: 'download', pct: Math.round((pr && pr.percent) || 0) }));
+  autoUpdater.on('update-downloaded', () => {
+    updateStatus({ phase: 'restart', pct: 100 });
+    setTimeout(() => { try { autoUpdater.quitAndInstall(true, true); } catch { /* ignore */ } }, 900);
+  });
+  autoUpdater.on('error', (err) => updateStatus({ phase: 'error', error: String((err && err.message) || err) }));
+}
+
 function updateStatus(payload) {
   try {
     if (win && !win.isDestroyed()) win.webContents.send('update:status', payload);
@@ -641,6 +661,21 @@ function runPowerShell(args) {
 async function applyUpdate(info) {
   if (updateBusy) return { ok: false, error: 'فيه تحديث شغال بالفعل' };
   if (!app.isPackaged) return { ok: false, error: 'التحديث بيشتغل من النسخة المثبتة بس' };
+  if (autoUpdater) {
+    updateBusy = true;
+    try {
+      updateStatus({ phase: 'download', pct: 0 });
+      const res = await autoUpdater.checkForUpdates();
+      if (!res || !res.updateInfo) throw new Error('مفيش معلومات تحديث');
+      await autoUpdater.downloadUpdate();
+      updateBusy = false;
+      return { ok: true, mode: 'auto' };
+    } catch (e) {
+      updateBusy = false;
+      updateStatus({ phase: 'error', error: String((e && e.message) || e) });
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  }
   updateBusy = true;
   const appDir = path.dirname(app.getPath('exe'));
   const tmpRoot = path.join(app.getPath('temp'), 'amirpp-update-' + Date.now());
