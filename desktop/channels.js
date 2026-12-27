@@ -1,0 +1,105 @@
+// إدارة جلسات القنوات (فيسبوك / إنستجرام / واتساب) — جلسة محفوظة لكل حساب،
+// مع تهدئة عشوائية، حد يومي، توقف تلقائي عند تحذير أو تسجيل خروج، وتسجيل كل خطوة.
+// الملف ده منطق نقي (من غير electron) عشان يتجرب ويتقرأ لوحده.
+
+const fs = require('fs');
+const path = require('path');
+
+const LOGIN_URL = {
+  facebook: 'https://www.facebook.com/login.php',
+  instagram: 'https://www.instagram.com/accounts/login/',
+  whatsapp: 'https://web.whatsapp.com/',
+};
+
+const HOME_URL = {
+  facebook: 'https://www.messenger.com/',
+  instagram: 'https://www.instagram.com/direct/inbox/',
+  whatsapp: 'https://web.whatsapp.com/',
+};
+
+// فحص الحالة من داخل الصفحة: داخل ولا محتاج دخول، واسم الحساب/الصفحة
+const PROBE = {
+  facebook: `(() => {
+    try {
+      const login = document.querySelector('input[name="pass"], input#email');
+      const title = (document.title || '').trim();
+      const links = [...document.querySelectorAll('a[href*="profile.php?id="], a[href*="/pages/"]')]
+        .map((a) => (a.textContent || '').trim()).filter((t) => t && t.length < 60);
+      return { loggedIn: !login && !!document.querySelector('[role="navigation"], [aria-label]'), title, pages: [...new Set(links)].slice(0, 30) };
+    } catch (e) { return { loggedIn: false, title: '', pages: [] }; }
+  })()`,
+  instagram: `(() => {
+    try {
+      const login = document.querySelector('input[name="username"]');
+      const handles = [...document.querySelectorAll('a[href^="/"]')]
+        .map((a) => (a.getAttribute('href') || '').replace(/\\//g, ''))
+        .filter((h) => /^[A-Za-z0-9._]{2,30}$/.test(h));
+      return { loggedIn: !login, handles: [...new Set(handles)].slice(0, 5) };
+    } catch (e) { return { loggedIn: false, handles: [] }; }
+  })()`,
+  whatsapp: `(() => {
+    try {
+      const pane = document.querySelector('#pane-side');
+      const qr = document.querySelector('canvas, [data-ref], [data-testid="qrcode"]');
+      return { loggedIn: !!pane, needsQr: !pane && !!qr };
+    } catch (e) { return { loggedIn: false, needsQr: false }; }
+  })()`,
+};
+
+// تحذيرات القنوات اللي بتوقف الإرسال فورًا
+const WARN_RE = /(?:تحذير|محظور|مقفول|تم إيقاف|تم تعليق|سيتم إيقاف|حسابك|blocked|restricted|suspended|temporarily|unusual activity|verify your|تأكيد هويتك|سجّل الدخول|تسجيل الدخول)/i;
+
+class Store {
+  constructor(file) {
+    this.file = file;
+    this.data = {};
+    try {
+      this.data = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+    } catch {
+      this.data = {};
+    }
+  }
+  get(key) {
+    const cur = this.data[key] || {};
+    const today = new Date().toISOString().slice(0, 10);
+    if (cur.dayKey !== today) {
+      cur.dayKey = today;
+      cur.sentToday = 0;
+      cur.stopped = false;
+      cur.stopReason = '';
+    }
+    this.data[key] = cur;
+    return cur;
+  }
+  set(key, patch) {
+    const cur = Object.assign(this.get(key), patch || {});
+    this.data[key] = cur;
+    this.save();
+    return cur;
+  }
+  save() {
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file, JSON.stringify(this.data, null, 2));
+    } catch { /* ignore */ }
+  }
+}
+
+// تهدئة عشوائية بين الرسايل
+function nextDelayMs(cfg) {
+  const min = Number((cfg && cfg.minSec) || 45);
+  const max = Number((cfg && cfg.maxSec) || 180);
+  const lo = Math.max(10, Math.min(min, max));
+  const hi = Math.max(lo + 5, max);
+  return Math.round((lo + Math.random() * (hi - lo)) * 1000);
+}
+
+function looksLikeWarning(text) {
+  return WARN_RE.test(String(text || ''));
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+module.exports = { LOGIN_URL, HOME_URL, PROBE, WARN_RE, Store, nextDelayMs, looksLikeWarning, sleep };
