@@ -1,0 +1,737 @@
+// Amir++ Sender — تطبيق ويندوز (Electron)
+// بيحمّل نفس واجهة الويب بتاعة السيرفر، بيقعد في التراي، بيراقب الحملة في الخلفية،
+// وبيبعت إشعارات ويندوز لو الحملة خلصت/وقفت/النت قطع/الرصيد خلص.
+// الإرسال نفسه بيتنفذ على السيرفر (CampaignRunner) — التطبيق ده واجهة + مراقب + تحكم.
+
+const { app, BrowserWindow, Tray, Menu, Notification, nativeImage, shell, net, session, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+
+// معرّف الجهاز (fingerprint بسيط) — بيتحفظ في مجلد بيانات البرنامج، ومفيش أي توكنات في ملفات نصية
+function deviceId() {
+  try {
+    const file = path.join(app.getPath('userData'), 'device.json');
+    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).id;
+    const id = crypto.randomBytes(16).toString('hex');
+    fs.writeFileSync(file, JSON.stringify({ id, created: new Date().toISOString() }), { mode: 0o600 });
+    return id;
+  } catch {
+    return 'unknown-device';
+  }
+}
+
+const APP_URL = 'https://messenger-campaigns.ameer-71694.workers.dev';
+const PROTOCOL = 'amirpp';
+
+// تسجيل بروتوكول amirpp:// عشان زرار «فتح البرنامج» في الموقع يفتح النسخة المثبتة
+function registerProtocol() {
+  try {
+    if (process.defaultApp) {
+      if (process.argv.length >= 2) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [path.resolve(process.argv[1])]);
+    } else {
+      app.setAsDefaultProtocolClient(PROTOCOL);
+    }
+  } catch { /* ignore */ }
+}
+
+function handleProtocolArgv(argv) {
+  try {
+    const hit = (argv || []).find((a) => String(a).startsWith(PROTOCOL + '://'));
+    if (hit) showWindow();
+  } catch { /* ignore */ }
+}
+
+registerProtocol();
+app.on('open-url', (e, url) => { e.preventDefault(); if (String(url).startsWith(PROTOCOL + '://')) showWindow(); });
+let win = null;
+let tray = null;
+let pollTimer = null;
+let quitting = false;
+let lastKey = '';
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (e, argv) => { showWindow(); handleProtocolArgv(argv); });
+}
+
+function showWindow() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1320,
+    height: 880,
+    title: 'Amir++ Sender',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'tray.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.loadURL(APP_URL);
+  win.on('close', (e) => {
+    if (!quitting) {
+      e.preventDefault();
+      win.hide();
+      notify('Amir++ Sender', 'البرنامج لسه شغال في التراي — الحملة بتكمل في الخلفية.');
+    }
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+function notify(title, body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: path.join(__dirname, 'tray.png') });
+  n.on('click', showWindow);
+  n.show();
+}
+
+// طلب للسيرفر بنفس كوكي الجلسة اللي في نافذة البرنامج
+function apiGet(pathname) {
+  return new Promise((resolve) => {
+    try {
+      const req = net.request({ url: APP_URL + pathname, method: 'GET', session: session.defaultSession });
+      let body = '';
+      req.on('response', (res) => {
+        res.on('data', (c) => (body += c.toString()));
+        res.on('end', () => {
+          try { resolve({ status: res.statusCode, data: JSON.parse(body) }); }
+          catch { resolve({ status: res.statusCode, data: null }); }
+        });
+      });
+      req.on('error', () => resolve({ status: 0, data: null }));
+      req.end();
+    } catch {
+      resolve({ status: 0, data: null });
+    }
+  });
+}
+
+function apiPost(pathname, payload) {
+  return new Promise((resolve) => {
+    try {
+      const req = net.request({ url: APP_URL + pathname, method: 'POST', session: session.defaultSession });
+      req.setHeader('content-type', 'application/json');
+      let body = '';
+      req.on('response', (res) => {
+        res.on('data', (c) => (body += c.toString()));
+        res.on('end', () => {
+          try { resolve({ status: res.statusCode, data: JSON.parse(body) }); }
+          catch { resolve({ status: res.statusCode, data: null }); }
+        });
+      });
+      req.on('error', () => resolve({ status: 0, data: null }));
+      req.write(JSON.stringify(payload || {}));
+      req.end();
+    } catch {
+      resolve({ status: 0, data: null });
+    }
+  });
+}
+
+let currentCampaign = null;
+
+async function poll() {
+  const hb = await apiPost('/api/desktop/heartbeat', { deviceId: deviceId(), platform: process.platform });
+  if (hb.status === 403 && hb.data && hb.data.licensed === false) {
+    notify('الترخيص', hb.data.reason || 'الحساب مش مرخّص على الجهاز ده');
+    setTray('غير مرخّص');
+    return;
+  }
+  const me = await apiGet('/api/me');
+  if (me.status === 401 || !me.data || !me.data.user) {
+    setTray('مش مسجل دخول');
+    return;
+  }
+  const user = me.data.user;
+  const list = await apiGet('/api/campaigns');
+  if (list.status === 0) {
+    setTray('النت مقطوع');
+    notify('النت اتقطع', 'البرنامج مش قادر يوصل للسيرفر. الحملة على السيرفر مكمّلة، وهنحدّث أول ما الاتصال يرجع.');
+    return;
+  }
+  const campaigns = (list.data && list.data.campaigns) || [];
+  const running = campaigns.find((c) => c.status === 'running');
+  currentCampaign = running || campaigns[0] || null;
+
+  if (user.remaining <= 0) notify('الرصيد خلص', 'مفيش رسايل متبقية. اشتر باقة من صفحة الشراء.');
+
+  if (running) {
+    const done = (running.sent || 0) + (running.failed || 0);
+    setTray('شغالة ' + done + '/' + running.total);
+    const key = running.id + ':' + running.status;
+    if (lastKey && lastKey !== key && lastKey.startsWith(running.id) && running.status === 'running') {
+      // لسه شغالة — مفيش إشعار
+    }
+    lastKey = key;
+  } else if (campaigns.length) {
+    const last = campaigns[0];
+    const key = last.id + ':' + last.status;
+    if (lastKey && lastKey !== key) {
+      if (last.status === 'done') notify('الحملة خلصت', 'اتبعت ' + last.sent + ' رسالة من ' + last.total + '.');
+      else if (last.status === 'stopped') notify('الحملة اتوقفت', 'السبب: ' + (last.stopped_reason || 'إيقاف') + '. راجع سجل الحماية.');
+      else if (last.status === 'failed') notify('حصل عطل', 'الحملة وقفت بخطأ: ' + (last.error || ''));
+    }
+    lastKey = key;
+    setTray('آخر حملة: ' + (last.status === 'done' ? 'خلصت' : last.status));
+  } else {
+    setTray('جاهز — مفيش حملات');
+  }
+}
+
+function setTray(text) {
+  if (!tray) return;
+  tray.setToolTip('Amir++ Sender — ' + text);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Amir++ Sender — ' + text, enabled: false },
+      { type: 'separator' },
+      { label: 'فتح البرنامج', click: showWindow },
+      { label: 'فتح صفحة الشراء', click: () => shell.openExternal(APP_URL + '/#shop') },
+      {
+        label: 'إيقاف الحملة الجارية',
+        enabled: !!currentCampaign && currentCampaign.status === 'running',
+        click: async () => {
+          if (!currentCampaign) return;
+          const res = await apiPost('/api/campaigns/' + currentCampaign.id + '/stop');
+          notify('إيقاف الحملة', res.status === 200 ? 'تم إيقاف الحملة ورجع باقي الرصيد.' : 'مش قادر أوقف الحملة.');
+          poll();
+        },
+      },
+      { label: 'تحقق من وجود تحديث', click: () => checkForUpdate(true) },
+      { type: 'separator' },
+      { label: 'خروج', click: () => { quitting = true; app.quit(); } },
+    ]),
+  );
+}
+
+function createTray() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
+  tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16 }));
+  setTray('جاهز');
+  tray.on('double-click', showWindow);
+}
+
+
+/* ---------- جسر واتساب من المتصفح (واتساب ويب) ---------- */
+const WA_URL = 'https://web.whatsapp.com';
+const WA_WARN = ['غير مسموح', 'تم حظر', 'لا يمكنك الإرسال', 'يمكنك المحاولة مرة أخرى بعد', 'temporarily blocked', 'account was restricted'];
+let waWin = null;
+let waTimer = null;
+let waToken = null;
+let waBusy = false;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function waExec(js) {
+  try {
+    return waWin.webContents.executeJavaScript(js, true);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+function bridgeCall(pathname, payload, method) {
+  return new Promise((resolve) => {
+    try {
+      const req = net.request({ url: APP_URL + pathname, method: method || 'POST' });
+      req.setHeader('authorization', 'Bearer ' + waToken);
+      if (method !== 'GET') req.setHeader('content-type', 'application/json');
+      let body = '';
+      req.on('response', (res) => {
+        res.on('data', (c) => (body += c.toString()));
+        res.on('end', () => {
+          try { resolve(JSON.parse(body)); } catch { resolve(null); }
+        });
+      });
+      req.on('error', () => resolve(null));
+      if (method !== 'GET') req.write(JSON.stringify(payload || {}));
+      req.end();
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function waSend(phone, text) {
+  if (!waWin || waWin.isDestroyed()) return { ok: false, note: 'نافذة واتساب اتقفلت' };
+  await waWin.loadURL(WA_URL + '/send?phone=' + phone);
+  let ready = false;
+  for (let i = 0; i < 30; i++) {
+    await sleep(700);
+    ready = await waExec(`!!(document.querySelector('footer div[contenteditable="true"]') || document.querySelector('div[contenteditable="true"][data-tab]'))`);
+    if (ready) break;
+  }
+  if (!ready) return { ok: false, note: 'الرقم مش على واتساب أو الصفحة مفتوحة' };
+  await waExec(`(() => { const el = document.querySelector('footer div[contenteditable="true"]') || document.querySelector('div[contenteditable="true"][data-tab]'); el.focus(); return true; })()`);
+  await sleep(400 + Math.random() * 900);
+  for (const ch of text) {
+    waWin.webContents.sendInputEvent({ type: 'char', keyCode: ch });
+    await sleep(35 + Math.random() * 110);
+  }
+  await sleep(300 + Math.random() * 600);
+  waWin.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+  waWin.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  await sleep(1500);
+  const shown = await waExec(`document.body.innerText.includes(${JSON.stringify(text.slice(0, 18))})`);
+  return { ok: !!shown, note: shown ? '' : 'الرسالة مش ظاهرة في المحادثة' };
+}
+
+async function waLoop() {
+  if (waBusy || !waWin || waWin.isDestroyed() || !waToken) return;
+  waBusy = true;
+  try {
+    const st = await waExec(`(() => { const pane = document.querySelector('#pane-side, [data-testid="chat-list"]'); return { logged: !!pane, body: (document.body.innerText || '').slice(0, 100000) }; })()`);
+    if (!st) return;
+    const warn = WA_WARN.find((w) => st.body.includes(w));
+    if (warn) {
+      await bridgeCall('/api/bridge/state', { status: 'blocked', info: warn });
+      notify('واتساب وقف', 'ظهر تحذير من واتساب — كل الحملات اتوقفت فورًا.');
+      stopBridge();
+      return;
+    }
+    if (!st.logged) {
+      await bridgeCall('/api/bridge/state', { status: 'pairing', info: 'مستني مسح الكود' });
+      return;
+    }
+    await bridgeCall('/api/bridge/state', { status: 'ready', info: '' });
+    const nx = await bridgeCall('/api/bridge/next', null, 'GET');
+    if (!nx || !nx.item) return;
+    const phone = String(nx.item.handle || '').replace(/[^0-9]/g, '');
+    if (phone.length < 8) {
+      await bridgeCall('/api/bridge/report', { id: nx.item.id, status: 'failed', note: 'رقم غير صالح' });
+      return;
+    }
+    const res = await waSend(phone, nx.item.text);
+    await bridgeCall('/api/bridge/report', { id: nx.item.id, status: res.ok ? 'sent' : 'failed', note: res.note || '' });
+  } finally {
+    waBusy = false;
+  }
+}
+
+function stopBridge() {
+  if (waTimer) clearInterval(waTimer);
+  waTimer = null;
+  waToken = null;
+  if (waWin && !waWin.isDestroyed()) {
+    try { waWin.destroy(); } catch { /* ignore */ }
+  }
+  waWin = null;
+}
+
+ipcMain.handle('app:openExternal', async (_e, url) => {
+  try {
+    const u = String(url || '');
+    if (!/^https?:\/\//i.test(u)) return { ok: false };
+    await shell.openExternal(u);
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
+ipcMain.handle('wa:start', async (_e, payload) => {
+  const senderId = String((payload && payload.senderId) || '');
+  const token = String((payload && payload.token) || '');
+  if (!senderId || !token) return { ok: false, error: 'بيانات ناقصة' };
+  stopBridge();
+  waToken = token;
+  waWin = new BrowserWindow({
+    width: 460,
+    height: 760,
+    title: 'ربط واتساب — Amir++ Sender',
+    autoHideMenuBar: true,
+    webPreferences: { partition: 'persist:wa-' + senderId, contextIsolation: true, nodeIntegration: false },
+  });
+  waWin.loadURL(WA_URL);
+  waWin.on('closed', () => { waWin = null; });
+  waTimer = setInterval(waLoop, 6000);
+  setTimeout(waLoop, 3000);
+  return { ok: true };
+});
+
+ipcMain.handle('wa:stop', () => {
+  stopBridge();
+  return { ok: true };
+});
+
+
+/* ---------- سحب كامل: كل محادثات واتساب من الأول للآخر (قراءة فقط) ---------- */
+
+const waScan = require('./wa-scan');
+let scraping = false;
+
+function scrapeProgress(payload) {
+  try {
+    if (win && !win.isDestroyed()) win.webContents.send('wa:scrape-progress', payload);
+  } catch { /* ignore */ }
+}
+
+async function ensureWaWindow(senderId) {
+  if (waWin && !waWin.isDestroyed()) return waWin;
+  waWin = new BrowserWindow({
+    width: 460,
+    height: 760,
+    title: 'واتساب — سحب العملاء (Amir++ Sender)',
+    autoHideMenuBar: true,
+    webPreferences: { partition: 'persist:wa-' + (senderId || 'default'), contextIsolation: true, nodeIntegration: false },
+  });
+  waWin.loadURL(WA_URL);
+  waWin.on('closed', () => { waWin = null; });
+  return waWin;
+}
+
+ipcMain.handle('wa:scrape', async (_e, payload) => {
+  if (scraping) return { ok: false, error: 'فيه سحب شغال بالفعل' };
+  if (waTimer) return { ok: false, error: 'اقفل جسر الإرسال الأول (أوقف الربط) وبعدين ابدأ السحب' };
+  const opts = payload || {};
+  const deep = !!opts.deep;
+  const maxChats = Math.max(1, Math.min(Number(opts.maxChats) || 3000, 5000));
+  scraping = true;
+  try {
+    await ensureWaWindow(String(opts.senderId || 'default'));
+    let logged = false;
+    for (let i = 0; i < 45; i++) {
+      const st = await waExec(`!!document.querySelector('#pane-side')`);
+      if (st) { logged = true; break; }
+      scrapeProgress({ phase: 'wait-login', waited: i });
+      await sleep(1000);
+    }
+    if (!logged) return { ok: false, error: 'واتساب مش مسجل دخول — امسح كود QR من نافذة واتساب الأول' };
+    await sleep(2500);
+
+    const map = new Map();
+    let rounds = 0;
+    let idle = 0;
+    let stuck = 0;
+    let atTop = false;
+    let stop = '';
+    while (!stop) {
+      const r = await waExec(waScan.ROUND_SNIPPET);
+      rounds++;
+      if (!r || !r.ok) { stop = r && r.reason === 'no-pane' ? 'no-pane' : 'error'; break; }
+      const added = waScan.mergeRound(map, r);
+      atTop = !!r.atTop;
+      idle = added ? 0 : idle + 1;
+      stuck = r.stuck ? stuck + 1 : 0;
+      stop = waScan.shouldStop({ rounds, idleRounds: idle, stuckRounds: stuck, atTop, maxRounds: 400 });
+      if (rounds % 3 === 0 || stop) scrapeProgress(Object.assign({ phase: 'list', rounds }, waScan.summarize(map)));
+      if (!stop) await sleep(500 + Math.random() * 400);
+    }
+
+    const deepData = {};
+    if (deep) {
+      const targets = [...map.values()].filter((x) => x.kind !== 'group' && x.kind !== 'broadcast').slice(0, maxChats);
+      let i = 0;
+      for (const t of targets) {
+        i++;
+        const op = await waExec(waScan.OPEN_CHAT_SNIPPET(t.convId));
+        if (!op || !op.ok) {
+          scrapeProgress(Object.assign({ phase: 'deep', done: i, total: targets.length }, waScan.summarize(map)));
+          continue;
+        }
+        await sleep(1200 + Math.random() * 700);
+        const info = await waExec(waScan.READ_CHAT_SNIPPET);
+        const d = { msgCount: (info && info.msgCount) || 0, phone: '' };
+        if (!t.phone) {
+          const open = await waExec(waScan.CONTACT_PANEL_SNIPPET);
+          if (open && open.ok) {
+            await sleep(900);
+            const ph = await waExec(waScan.READ_PANEL_PHONE_SNIPPET);
+            if (ph && ph.ok) d.phone = ph.phone;
+            await waExec(waScan.CLOSE_PANEL_SNIPPET);
+            await sleep(450);
+          }
+        }
+        deepData[t.convId] = d;
+        if (!t.phone && d.phone) { t.phone = d.phone; t.handle = d.phone; }
+        if (i % 5 === 0 || i === targets.length) {
+          scrapeProgress(Object.assign({ phase: 'deep', done: i, total: targets.length }, waScan.summarize(map)));
+        }
+        await sleep(300 + Math.random() * 400);
+      }
+    }
+
+    const notes = waScan.toNotes(map, { deep: deepData, includeHidden: false });
+    const stats = waScan.summarize(map, { rounds, stop });
+    let added = 0;
+    for (let i = 0; i < notes.length; i += 150) {
+      const chunk = notes.slice(i, i + 150);
+      const res = await apiPost('/api/notes/import', { notes: chunk });
+      if (res && res.data) added += Number(res.data.added || 0);
+      scrapeProgress(Object.assign({ phase: 'import', done: Math.min(i + 150, notes.length), total: notes.length }, stats));
+    }
+    scrapeProgress(Object.assign({ phase: 'done', added }, stats));
+    notify('سحب واتساب خلص', 'قريت ' + stats.conversations + ' محادثة — ' + stats.withPhone + ' رقم ظاهر من ' + stats.people);
+    return { ok: true, stats, added, notes };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  } finally {
+    scraping = false;
+  }
+});
+
+
+/* ---------- سحب العملاء من المحادثات المستنية رد ---------- */
+
+const TIME_RE = /^(اليوم|أمس|الإثنين|الثلاثاء|الأربعاء|الخميس|الجمعة|السبت|الأحد|\d{1,2}\s+(يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)|\d{1,2}:\d{2}\s*[صم])$/;
+
+function parseThreads(text) {
+  const lines = String(text || '').split('\n').map((l) => l.trim());
+  const out = [];
+  for (let i = 0; i < lines.length - 2; i++) {
+    const name = lines[i];
+    const snip = lines[i + 1];
+    if (!name || !snip) continue;
+    if (name.length > 60 || TIME_RE.test(name) || name.startsWith('أنت:')) continue;
+    if (/نقل إلى|تمييز|غير مقروء|الأولوية|الردود على|محوّلة/.test(name)) continue;
+    if (!TIME_RE.test(lines[i + 2])) continue;
+    if (snip.startsWith('أنت:')) continue;
+    const phone = (snip.match(/(?:\+?20|0)?1[0-9]{9}/) || [''])[0];
+    out.push({ name, lastMessage: snip.slice(0, 300), lastAt: lines[i + 2], phone });
+    i += 2;
+  }
+  return out;
+}
+
+async function collectFacebook() {
+  const me = await apiGet('/api/me');
+  const user = me.data && me.data.user;
+  if (!user) return { ok: false, note: 'مش مسجل دخول' };
+  const ref = String(user.pageRef || '').replace(/[^0-9]/g, '');
+  const url = 'https://business.facebook.com/latest/inbox/messenger' + (ref.length >= 6 ? '?asset_id=' + ref : '');
+  const w = new BrowserWindow({ show: false, webPreferences: { partition: 'persist:fb-collect', contextIsolation: true, nodeIntegration: false } });
+  try {
+    await w.loadURL(url);
+    await sleep(7000);
+    const text = await w.webContents.executeJavaScript('document.body.innerText');
+    const threads = parseThreads(text);
+    if (!threads.length) return { ok: true, added: 0 };
+    const notes = threads.map((t) => ({
+      name: t.name,
+      handle: t.phone || ('fb:' + t.name.toLowerCase().replace(/\s+/g, '-')),
+      phone: t.phone || '',
+      channel: 'facebook',
+      lastMessage: t.lastMessage,
+      lastAt: t.lastAt,
+      source: 'page_inbox',
+    }));
+    const res = await apiPost('/api/notes/import', { notes });
+    return { ok: res.status === 200, added: (res.data && res.data.added) || 0 };
+  } catch {
+    return { ok: false, note: 'تعذر فتح صندوق الصفحة' };
+  } finally {
+    try { w.destroy(); } catch { /* ignore */ }
+  }
+}
+
+async function collectWhatsApp() {
+  if (!waWin || waWin.isDestroyed() || !waToken) return { ok: false, note: 'واتساب مش مفتوح' };
+  const rows = await waExec(`(() => {
+    const items = [...document.querySelectorAll('#pane-side [role="listitem"], #pane-side div[data-id]')];
+    return items.slice(0, 60).map((el) => {
+      const holder = el.closest('[data-id]') || el.querySelector('[data-id]');
+      const id = holder ? holder.getAttribute('data-id') : '';
+      const lines = (el.innerText || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      const unread = (el.querySelector('[aria-label*="غير مقروء"], span[data-icon="unread-count"]') ? 1 : 0);
+      return { id, name: lines[0] || '', snippet: lines[1] || '', unread };
+    }).filter((x) => x.id && x.id.includes('@c.us'));
+  })()`);
+  if (!rows || !rows.length) return { ok: false, note: 'مفيش محادثات' };
+  const notes = [];
+  for (const r of rows) {
+    if (!r.unread) continue;
+    const phone = String(r.id).split('@')[0].replace(/[^0-9]/g, '');
+    if (phone.length < 8) continue;
+    notes.push({ name: r.name, handle: phone, phone, channel: 'whatsapp', lastMessage: r.snippet, lastAt: new Date().toISOString(), source: 'whatsapp_web' });
+  }
+  if (!notes.length) return { ok: true, added: 0 };
+  const res = await apiPost('/api/notes/import', { notes });
+  return { ok: res.status === 200, added: (res.data && res.data.added) || 0 };
+}
+
+async function collectAll() {
+  const fb = await collectFacebook().catch(() => null);
+  const wa = await collectWhatsApp().catch(() => null);
+  const added = ((fb && fb.added) || 0) + ((wa && wa.added) || 0);
+  if (added > 0) notify('عملاء جدد', 'اتضاف ' + added + ' عميل مستني رد في الملاحظات.');
+  return { fb, wa, added };
+}
+
+ipcMain.handle('collect:now', async () => collectAll());
+
+/* ---------- التحديث من جوه البرنامج ---------- */
+
+const { execFile, spawn } = require('child_process');
+let updateBusy = false;
+let latestInfo = null;
+
+function vnum(v) {
+  return String(v || '0').split('.').map((x) => parseInt(x, 10) || 0);
+}
+
+function isNewer(remote, local) {
+  const a = vnum(remote);
+  const b = vnum(local);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return false;
+}
+
+function updateStatus(payload) {
+  try {
+    if (win && !win.isDestroyed()) win.webContents.send('update:status', payload);
+  } catch { /* ignore */ }
+}
+
+async function fetchLatest() {
+  try {
+    const res = await net.fetch(APP_URL + '/api/version?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !data.version) return null;
+    latestInfo = data;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function downloadTo(url, dest) {
+  return new Promise((resolve, reject) => {
+    const req = net.request(url);
+    req.on('response', (res) => {
+      if (res.statusCode !== 200) {
+        reject(new Error('HTTP ' + res.statusCode));
+        return;
+      }
+      const ws = fs.createWriteStream(dest);
+      res.on('data', (chunk) => ws.write(chunk));
+      res.on('end', () => ws.end(() => resolve(dest)));
+      res.on('error', (err) => reject(err));
+    });
+    req.on('error', (err) => reject(err));
+    req.end();
+  });
+}
+
+function runPowerShell(args) {
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command'].concat(args), { windowsHide: true }, (err, stdout, stderr) => {
+      if (err) reject(new Error(String(stderr || err.message)));
+      else resolve(String(stdout || ''));
+    });
+  });
+}
+
+async function applyUpdate(info) {
+  if (updateBusy) return { ok: false, error: 'فيه تحديث شغال بالفعل' };
+  if (!app.isPackaged) return { ok: false, error: 'التحديث بيشتغل من النسخة المثبتة بس' };
+  updateBusy = true;
+  const appDir = path.dirname(app.getPath('exe'));
+  const tmpRoot = path.join(app.getPath('temp'), 'amirpp-update-' + Date.now());
+  const zipPath = path.join(tmpRoot, 'update.zip');
+  const outDir = path.join(tmpRoot, 'files');
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    updateStatus({ phase: 'download', pct: 0 });
+    await downloadTo(APP_URL + (info.url || '/dl/AmirPP-Campaigns-Portable.zip'), zipPath);
+    updateStatus({ phase: 'extract', pct: 60 });
+    await runPowerShell(['Expand-Archive', '-LiteralPath', "'" + zipPath + "'", '-DestinationPath', "'" + outDir + "'", '-Force']);
+    updateStatus({ phase: 'apply', pct: 85 });
+
+    // سكربت بيستنى البرنامج يقفل، بينسخ الملفات الجديدة، ويفتح البرنامج تاني
+    const bat = path.join(tmpRoot, 'apply-update.cmd');
+    const lines = [
+      '@echo off',
+      'timeout /t 3 /nobreak >nul',
+      'robocopy "' + outDir + '" "' + appDir + '" /E /IS /R:2 /W:1 /NFL /NDL /NJH /NJS >nul',
+      'start "" "' + path.join(appDir, 'AmirPP.exe') + '"',
+      'rmdir /s /q "' + tmpRoot + '"',
+      'del "%~f0"',
+    ];
+    fs.writeFileSync(bat, lines.join('\r\n'), 'utf8');
+    updateStatus({ phase: 'restart', pct: 100 });
+    notify('تحديث Amir++ Sender', 'البرنامج هيتقفل ويشتغل تاني على النسخة ' + info.version + ' — بياناتك زي ما هي.');
+    const child = spawn('cmd.exe', ['/c', bat], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    setTimeout(() => {
+      quitting = true;
+      app.quit();
+    }, 1200);
+    return { ok: true };
+  } catch (e) {
+    updateBusy = false;
+    updateStatus({ phase: 'error', error: String((e && e.message) || e) });
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+async function checkForUpdate(interactive) {
+  const info = await fetchLatest();
+  const local = app.getVersion();
+  if (!info) {
+    if (interactive) notify('التحديث', 'مش قادر أوصل للسيرفر دلوقتي — جرّب تاني.');
+    return { ok: false, error: 'no-server' };
+  }
+  if (!isNewer(info.version, local)) {
+    if (interactive) notify('التحديث', 'انت على أحدث نسخة (' + local + ').');
+    updateStatus({ phase: 'uptodate', version: local });
+    return { ok: true, upToDate: true, version: local };
+  }
+  updateStatus({ phase: 'available', version: info.version, notes: info.notes || '' });
+  if (!interactive) return { ok: true, available: true, version: info.version };
+  const choice = dialog.showMessageBoxSync(win || undefined, {
+    type: 'info',
+    title: 'فيه نسخة أحدث',
+    message: 'فيه نسخة أحدث من البرنامج (' + info.version + ').',
+    detail: (info.notes ? info.notes + '\n\n' : '') + 'التحديث بينزّل الملفات ويستبدلها ويعيد تشغيل البرنامج. بياناتك (الحساب والرصيد والرسايل والإعدادات) مش هتتأثر.',
+    buttons: ['حدّث دلوقتي', 'بعدين'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (choice !== 0) return { ok: true, postponed: true };
+  return applyUpdate(info);
+}
+
+ipcMain.handle('app:version', () => ({ version: app.getVersion(), latest: latestInfo ? latestInfo.version : null }));
+ipcMain.handle('app:checkUpdate', () => checkForUpdate(true));
+ipcMain.handle('app:applyUpdate', () => (latestInfo ? applyUpdate(latestInfo) : checkForUpdate(true)));
+
+
+
+app.whenReady().then(() => {
+  createWindow();
+  createTray();
+  poll();
+  pollTimer = setInterval(poll, 20000);
+  setTimeout(() => { collectAll(); }, 15000);
+  setInterval(() => { collectAll(); }, 5 * 60 * 1000);
+  app.setLoginItemSettings({ openAtLogin: true });
+  setTimeout(() => { checkForUpdate(false); }, 12000);
+  setInterval(() => { checkForUpdate(false); }, 6 * 3600 * 1000);
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  if (pollTimer) clearInterval(pollTimer);
+  stopBridge();
+});
+
+app.on('window-all-closed', () => {
+  // البرنامج بيفضل في التراي
+});
