@@ -572,6 +572,204 @@ async function collectAll() {
 
 ipcMain.handle('collect:now', async () => collectAll());
 
+/* ---------- جلسات القنوات: فيسبوك / إنستجرام / واتساب ---------- */
+const chan = require('./channels');
+const chanStore = new chan.Store(path.join(app.getPath('userData'), 'channels.json'));
+const chanWins = new Map();
+let chanSending = false;
+
+const CH_TITLE = { facebook: 'فيسبوك', instagram: 'إنستجرام', whatsapp: 'واتساب' };
+const COMPOSER = {
+  whatsapp: '#main footer div[contenteditable="true"], #main div[contenteditable="true"][data-tab]',
+  facebook: 'div[contenteditable="true"][role="textbox"], div[aria-label][contenteditable="true"]',
+  instagram: 'div[contenteditable="true"][role="textbox"], textarea[placeholder]',
+};
+const SEARCH_BOX = {
+  facebook: 'input[aria-label], input[placeholder]',
+  instagram: 'input[placeholder], input[name="query"]',
+};
+
+function chanKey(ch, senderId) { return ch + ':' + (senderId || 'main'); }
+
+function deskLog(channel, senderId, action, detail) {
+  const row = { channel: channel, senderId: senderId || '', action: action, detail: String(detail || '').slice(0, 300), at: new Date().toISOString() };
+  try { apiPost('/api/desk/log', row).catch(() => {}); } catch { /* ignore */ }
+  try { if (win && !win.isDestroyed()) win.webContents.send('channel:log', row); } catch { /* ignore */ }
+  return row;
+}
+
+function getChanWin(ch, senderId, show) {
+  const key = chanKey(ch, senderId);
+  let w = chanWins.get(key);
+  if (w && !w.isDestroyed()) {
+    if (show && !w.isVisible()) w.show();
+    return w;
+  }
+  w = new BrowserWindow({
+    width: 540,
+    height: 840,
+    title: (CH_TITLE[ch] || ch) + ' — Amir++ Sender',
+    autoHideMenuBar: true,
+    show: show !== false,
+    webPreferences: { partition: 'persist:' + ch + '-' + (senderId || 'main'), contextIsolation: true, nodeIntegration: false },
+  });
+  w.on('closed', () => chanWins.delete(key));
+  chanWins.set(key, w);
+  return w;
+}
+
+function chanExec(w, code) {
+  return w.webContents.executeJavaScript(code, true).catch(() => null);
+}
+
+async function probeChannel(ch, senderId, opts) {
+  const w = getChanWin(ch, senderId, !!(opts && opts.show));
+  const o = opts || {};
+  try {
+    if (o.load !== false) {
+      await w.loadURL(o.url || chan.LOGIN_URL[ch]).catch(() => {});
+      await chan.sleep(o.wait || 7000);
+    }
+    const res = (await chanExec(w, chan.PROBE[ch])) || {};
+    const key = chanKey(ch, senderId);
+    let status = 'off';
+    if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
+    else status = res.loggedIn ? 'connected' : 'off';
+    const patch = { status: status, lastCheck: new Date().toISOString() };
+    if (res.title) patch.name = res.title;
+    if (res.handles && res.handles.length) patch.handle = '@' + res.handles[0];
+    if (res.pages && res.pages.length) patch.pages = res.pages.slice(0, 20);
+    chanStore.set(key, patch);
+    deskLog(ch, senderId, 'probe', status + (patch.name ? ' — ' + patch.name : '') + (patch.handle ? ' ' + patch.handle : ''));
+    return { ok: true, status: status, name: patch.name || '', handle: patch.handle || '', pages: patch.pages || [] };
+  } catch (e) {
+    return { ok: false, status: 'off', error: 'تعذر فحص الجلسة' };
+  }
+}
+
+async function typeAndSend(w, ch, text) {
+  const sel = COMPOSER[ch];
+  const focused = await chanExec(w, `(() => { const el = document.querySelector('${sel}'); if (!el) return false; el.focus(); return true; })()`);
+  if (!focused) return { ok: false, error: 'مش لاقي مربع الكتابة' };
+  await chan.sleep(800);
+  w.webContents.insertText(String(text || ''));
+  await chan.sleep(900);
+  w.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+  w.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  await chan.sleep(2500);
+  return { ok: true };
+}
+
+async function sendOne(ch, senderId, to, text) {
+  const w = getChanWin(ch, senderId, false);
+  const digits = String(to || '').replace(/[^0-9]/g, '');
+  if (ch === 'whatsapp') {
+    if (digits.length < 8) return { ok: false, error: 'رقم غير صالح' };
+    await w.loadURL('https://web.whatsapp.com/send?phone=' + digits + '&text=' + encodeURIComponent(text)).catch(() => {});
+    await chan.sleep(9000);
+    const clicked = await chanExec(w, `(() => { const b = document.querySelector('[data-testid="send"], span[data-icon="send"], [aria-label="Send"], [aria-label="إرسال"]'); if (b) { b.click(); return true; } return false; })()`);
+    if (clicked) return { ok: true, how: 'button' };
+    const typed = await typeAndSend(w, ch, '');
+    return typed.ok ? { ok: true, how: 'enter' } : typed;
+  }
+  // فيسبوك / إنستجرام: افتح المحادثة بالبحث عن الاسم
+  await w.loadURL(chan.HOME_URL[ch]).catch(() => {});
+  await chan.sleep(8000);
+  const searchSel = SEARCH_BOX[ch];
+  const ok = await chanExec(w, `(() => { const el = document.querySelector('${searchSel}'); if (!el) return false; el.focus(); return true; })()`);
+  if (!ok) return { ok: false, error: 'مش لاقي مربع البحث' };
+  w.webContents.insertText(String(to || ''));
+  await chan.sleep(3500);
+  const opened = await chanExec(w, `(() => { const items = [...document.querySelectorAll('[role="listitem"], [role="option"], li a, a[role="link"]')]; const first = items.find((e) => e.offsetParent !== null); if (first) { first.click(); return true; } return false; })()`);
+  if (!opened) return { ok: false, error: 'مش لاقي المحادثة' };
+  await chan.sleep(4500);
+  return typeAndSend(w, ch, text);
+}
+
+ipcMain.handle('channel:connect', async (_e, payload) => {
+  const ch = String((payload && payload.channel) || '');
+  if (!CH_TITLE[ch]) return { ok: false, error: 'قناة غير معروفة' };
+  const senderId = String((payload && payload.senderId) || 'main');
+  const w = getChanWin(ch, senderId, true);
+  await w.loadURL(chan.LOGIN_URL[ch]).catch(() => {});
+  deskLog(ch, senderId, 'connect', 'فتحنا نافذة تسجيل الدخول بجلسة محفوظة');
+  return { ok: true, partition: 'persist:' + ch + '-' + senderId };
+});
+
+ipcMain.handle('channel:status', async (_e, payload) => {
+  const ch = String((payload && payload.channel) || '');
+  if (!CH_TITLE[ch]) return { ok: false, error: 'قناة غير معروفة' };
+  return probeChannel(ch, String((payload && payload.senderId) || 'main'), { show: false, load: !!(payload && payload.reload) });
+});
+
+ipcMain.handle('channel:send', async (_e, payload) => {
+  if (chanSending) return { ok: false, error: 'فيه إرسال شغال بالفعل' };
+  const ch = String((payload && payload.channel) || '');
+  const senderId = String((payload && payload.senderId) || 'main');
+  const list = Array.isArray(payload && payload.recipients) ? payload.recipients : [];
+  const text = String((payload && payload.text) || '').trim();
+  if (!CH_TITLE[ch] || !list.length || !text) return { ok: false, error: 'بيانات ناقصة' };
+  chanSending = true;
+  const key = chanKey(ch, senderId);
+  const st = chanStore.get(key);
+  const dailyLimit = Math.max(10, Number((payload && payload.dailyLimit) || st.dailyLimit || 100));
+  const pacing = { minSec: Number((payload && payload.minSec) || 45), maxSec: Number((payload && payload.maxSec) || 180) };
+  const results = [];
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const cur = chanStore.get(key);
+      if (cur.stopped) { results.push({ to: list[i], ok: false, error: 'متوقف: ' + (cur.stopReason || '') }); break; }
+      if (Number(cur.sentToday || 0) >= dailyLimit) {
+        chanStore.set(key, { stopped: true, stopReason: 'وصلنا الحد اليومي (' + dailyLimit + ')' });
+        deskLog(ch, senderId, 'stop', 'الحد اليومي ' + dailyLimit);
+        break;
+      }
+      const to = String(list[i] || '');
+      const r = await sendOne(ch, senderId, to, text);
+      results.push({ to: to, ok: r.ok, error: r.error || '' });
+      if (r.ok) {
+        const upd = chanStore.get(key);
+        chanStore.set(key, { sentToday: Number(upd.sentToday || 0) + 1, lastSentAt: new Date().toISOString() });
+        deskLog(ch, senderId, 'sent', 'تم الإرسال لـ ' + to);
+      } else {
+        deskLog(ch, senderId, 'fail', (r.error || 'فشل') + ' — ' + to);
+        if (ch === 'whatsapp') {
+          const probe = await probeChannel(ch, senderId, { show: false, load: false });
+          if (probe.status !== 'connected') {
+            chanStore.set(key, { stopped: true, stopReason: 'الجلسة اتقطعت' });
+            deskLog(ch, senderId, 'stop', 'الجلسة اتقطعت — وقفنا');
+            break;
+          }
+        }
+      }
+      if (i < list.length - 1) {
+        const wait = chan.nextDelayMs(pacing);
+        deskLog(ch, senderId, 'wait', 'تهدئة ' + Math.round(wait / 1000) + ' ثانية');
+        await chan.sleep(wait);
+      }
+    }
+    return { ok: true, results: results };
+  } finally {
+    chanSending = false;
+  }
+});
+
+ipcMain.handle('channel:stop', () => {
+  const all = Object.keys(chanStore.data || {});
+  for (const k of all) chanStore.set(k, { stopped: true, stopReason: 'إيقاف يدوي' });
+  return { ok: true };
+});
+
+ipcMain.handle('channel:list', async () => {
+  const out = [];
+  const data = chanStore.data || {};
+  for (const k of Object.keys(data)) {
+    const parts = k.split(':');
+    out.push(Object.assign({ channel: parts[0], senderId: parts.slice(1).join(':') }, data[k]));
+  }
+  return { ok: true, sessions: out };
+});
+
 /* ---------- التحديث من جوه البرنامج ---------- */
 
 const { execFile, spawn } = require('child_process');
