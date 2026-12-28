@@ -656,6 +656,10 @@ if (!gotLock) {
   });
 }
 
+function brandIcon() {
+  try { return nativeImage.createFromPath(path.join(__dirname, 'logo-badge.png')); } catch (e) { return null; }
+}
+
 function getChanWin(ch, senderId, show) {
   const key = chanKey(ch, senderId);
   let w = chanWins.get(key);
@@ -778,6 +782,7 @@ function openGateway(ch) {
       width: 620,
       height: 840,
       title: 'بوابة الربط — Amir++ Sender',
+      icon: brandIcon() || undefined,
       autoHideMenuBar: true,
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
     });
