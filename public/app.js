@@ -1625,15 +1625,25 @@
       });
       box.append(rl);
       const del = el('button', 'btn small danger-ghost', 'حذف');
-      del.addEventListener('click', async () => {
-        if (!confirm('حذف المستخدم ' + u.username + ' وكل بياناته؟')) return;
-        try { await api('/admin/users', { method: 'DELETE', body: { id: u.id } }); await loadAdmin(); toast('اتحذف', 'ok'); } catch (e) { toast(e.message, 'err'); }
-      });
+      del.addEventListener('click', () => openDeleteUser(u));
       box.append(edit, toggle, del);
       actions.appendChild(box);
       tr.appendChild(actions);
       body.appendChild(tr);
     });
+  }
+
+  let pendingDelUser = null;
+  function openDeleteUser(u) {
+    pendingDelUser = u;
+    const sub = $('deluser-sub');
+    if (sub) sub.textContent = 'هيتحذف حساب «' + u.username + '» وكل بياناته (الرسايل والسجل والإيصالات) — مفيش رجوع بعد التأكيد.';
+    const ta = $('deluser-reason');
+    if (ta) { ta.value = ''; }
+    const er = $('deluser-err');
+    if (er) er.classList.add('hidden');
+    $('modal-deluser').classList.remove('hidden');
+    setTimeout(() => { if (ta) ta.focus(); }, 60);
   }
 
   function openUserModal(user) {
@@ -2218,6 +2228,26 @@
       } finally { rcSave.disabled = false; }
     });
 
+    $('deluser-cancel').addEventListener('click', () => { $('modal-deluser').classList.add('hidden'); pendingDelUser = null; });
+    $('deluser-confirm').addEventListener('click', async () => {
+      const err = $('deluser-err');
+      err.classList.add('hidden');
+      const reason = ($('deluser-reason').value || '').trim();
+      if (reason.length < 3) { err.textContent = 'اكتب سبب الحذف الأول (٣ حروف على الأقل)'; err.classList.remove('hidden'); return; }
+      if (!pendingDelUser) return;
+      const btn = $('deluser-confirm');
+      btn.disabled = true;
+      try {
+        await api('/admin/users', { method: 'DELETE', body: { id: pendingDelUser.id, reason } });
+        $('modal-deluser').classList.add('hidden');
+        pendingDelUser = null;
+        await loadAdmin();
+        toast('اتحذف — والسبب اتسجل', 'ok');
+      } catch (e2) {
+        err.textContent = e2.message || 'مش عارف أحذف';
+        err.classList.remove('hidden');
+      } finally { btn.disabled = false; }
+    });
     $('reset-link-close').addEventListener('click', () => $('modal-resetlink').classList.add('hidden'));
     $('reset-link-copy').addEventListener('click', async () => {
       const v = $('reset-link-value');

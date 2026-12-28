@@ -1027,6 +1027,20 @@
   </div>
 </div>
 
+<div class="modal-backdrop hidden" id="modal-deluser">
+  <div class="modal">
+    <div class="modal-head"><h3>حذف حساب</h3></div>
+    <p class="tiny muted" id="deluser-sub"></p>
+    <label class="tiny muted" for="deluser-reason" style="display:block;margin:10px 0 4px">سبب الحذف (مطلوب — بيتسجل في السجل)</label>
+    <textarea id="deluser-reason" style="width:100%;min-height:88px" placeholder="مثال: طلب العميل حذف حسابه / مخالفة شروط الاستخدام"></textarea>
+    <p class="tiny hidden" id="deluser-err" style="color:#b91c1c;font-weight:700;margin:8px 0 0"></p>
+    <div class="modal-actions">
+      <button class="btn" id="deluser-confirm" style="background:#b42318;color:#fff">تأكيد الحذف</button>
+      <button class="btn ghost" id="deluser-cancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <div id="offline-modal" class="offline-modal hidden">
   <div class="offline-card">
     <div class="offline-icon">⚠</div>
@@ -1172,6 +1186,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="engine.js"></script>
-<script src="app.js?v=53cccf9b33"></script>
+<script src="app.js?v=2f8c69c2e2"></script>
 </body>
 </html>

@@ -2138,12 +2138,16 @@ async function handleApi(request, env, url) {
     const body = await readBody(request);
     if (!body || !body.id) return fail('مستخدم غير محدد');
     if (body.id === user.id) return fail('مش هينفع تحذف حسابك انت');
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 3) return fail('لازم تكتب سبب الحذف');
+    const delTarget = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(body.id).first();
+    if (!delTarget) return fail('المستخدم مش موجود');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM user_data WHERE user_id = ?').bind(body.id),
       env.DB.prepare('DELETE FROM receipts WHERE user_id = ?').bind(body.id),
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(body.id),
     ]);
-    await audit(env, user, 'admin_user_delete', 'حذف مستخدم id=' + body.id, request);
+    await audit(env, user, 'admin_user_delete', 'حذف مستخدم ' + delTarget.username + ' (id=' + body.id + ') — السبب: ' + reason, request);
     return json({ ok: true });
   }
 
@@ -2575,7 +2579,7 @@ async function proxyFromGithub(ver, fileName, request) {
   headers.set('content-disposition', 'attachment; filename="' + fileName + '"');
   headers.set('cache-control', 'public, max-age=3600');
   const len = upstream.headers.get('content-length');
-  if (len) headers.set('content-length', len);
+  if (len) { headers.set('content-length', len); headers.set('x-amirpp-size', len); }
   return new Response(request.method === 'HEAD' ? null : upstream.body, { status: 200, headers });
 }
 
@@ -2657,6 +2661,7 @@ async function handleStableDownload(env, url, request) {
   headers.set('cache-control', 'public, max-age=86400');
   headers.set('accept-ranges', 'none');
   headers.set('x-amirpp-version', ver);
+  headers.set('x-amirpp-size', String(manifest.size));
   if (manifest.sha256) headers.set('x-amirpp-sha256', manifest.sha256);
   if (request.method === 'HEAD') return new Response(null, { status: 200, headers });
 
@@ -2769,6 +2774,17 @@ p{color:#98a2b3;font-size:14px;line-height:1.7}
 .steps{text-align:right;font-size:13.5px;color:#cfe0ff;line-height:2;padding-inline-start:20px;margin:12px 0 4px}
 .steps b{color:#fff}
 @media(max-width:600px){.card{padding:18px 14px;border-radius:14px}.card .btn{display:block;margin:10px auto 0;width:100%}.demo{margin-top:10px}.demo .stage{aspect-ratio:4/3}.cap span{font-size:11.5px;margin:2px}}
+#dlprog{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;width:min(430px,calc(100% - 24px));background:#121a2b;border:1px solid #24324a;border-radius:14px;padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.55);z-index:50}
+#dlprog.hidden{display:none}
+#dlprog .dlp-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+#dlprog .dlp-name{flex:1;font-size:12.5px;color:#cfe0ff;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right}
+#dlprog .dlp-pct{font-size:20px;font-weight:900;color:#31e07a;font-variant-numeric:tabular-nums;min-width:62px;text-align:left}
+#dlprog .dlp-bar{height:9px;border-radius:6px;background:#1b2740;overflow:hidden}
+#dlprog .dlp-fill{display:block;height:100%;width:0;background:linear-gradient(90deg,#0b7a3e,#31e07a);transition:width .18s linear}
+#dlprog .dlp-meta{font-size:11.5px;color:#9fb0c9;margin-top:7px;font-variant-numeric:tabular-nums}
+#dlprog .dlp-note{font-size:11.5px;color:#ffd166;margin-top:6px;line-height:1.7}
+#dlprog .dlp-note.hidden{display:none}
+#dlprog .dlp-cancel{margin-inline-start:auto;background:#1f2a3a;border:1px solid #33455f;color:#cfe0ff;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:8px;cursor:pointer}
 </style></head>
 <body><div class="topbar"><a class="back" href="/" style="background:#12a150;color:#fff;padding:7px 13px;border-radius:9px">← رجوع للبرنامج</a><a class="brandmini" href="/" style="color:#98a2b3;text-decoration:none">Amir++ Sender</a></div>
 <div class="card" style="margin-top:56px"><a href="/" title="رجوع للبرنامج" style="text-decoration:none"><div class="logo">A++</div></a><h2>Amir++ Sender — ويندوز</h2>
@@ -2800,7 +2816,10 @@ p{color:#98a2b3;font-size:14px;line-height:1.7}
 </ol>
 <p style="font-size:12px">الإشعارات على الآيفون بتشتغل بعد التثبيت على الشاشة الرئيسية (iOS 16.4 أو أحدث)، وبعد ما تسمح بالإشعارات من جوه البرنامج.</p>
 <p style="margin-top:16px;font-size:12px">الإصدار 1.3.0 · Windows 10/11 (64-bit) · Android 7+</p>
-<p style="font-size:12px">لو ويندوز أو أندرويد قال «تطبيق غير معروف»: اسمح بالتثبيت (More info → Run anyway / Install anyway).</p></div></body></html>`;
+<p style="font-size:12px">لو ويندوز أو أندرويد قال «تطبيق غير معروف»: اسمح بالتثبيت (More info → Run anyway / Install anyway).</p></div>
+<div id="dlprog" class="hidden"><div class="dlp-top"><span class="dlp-pct">0%</span><span class="dlp-name"></span><button class="dlp-cancel" type="button">إلغاء</button></div><div class="dlp-bar"><i class="dlp-fill"></i></div><div class="dlp-meta"></div><div class="dlp-note hidden"></div></div>
+<script src="/pub-dl.js?v=1"></script>
+</body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
@@ -2929,7 +2948,7 @@ a{color:#5b9cff}</style></head><body><div class="wrap"><p style="margin:0 0 12px
     const assetRes = await env.ASSETS.fetch(request);
     const ctype = assetRes.headers.get('content-type') || '';
     // ملفات التطبيق الحساسة: ممنوع الكاش عشان أي متصفح يجيب النسخة الجديدة
-    const noStorePath = ['/app.js', '/sw.js', '/pub-plans.js', '/pub-buy.js', '/pub-checkout.js', '/styles.css', '/manifest.json'].includes(url.pathname);
+    const noStorePath = ['/app.js', '/sw.js', '/pub-plans.js', '/pub-buy.js', '/pub-checkout.js', '/pub-dl.js', '/styles.css', '/manifest.json'].includes(url.pathname);
     if (noStorePath) {
       const body = await assetRes.arrayBuffer();
       const headers = new Headers(assetRes.headers);
