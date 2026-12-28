@@ -26,7 +26,9 @@
       "wa-scan.js",
       "tray.png",
       "package.json",
-      "build/icon.ico"
+      "build/icon.ico",
+      "channels.js",
+      "gateway.html"
     ],
     "win": {
       "target": [
