@@ -9,6 +9,11 @@ import struct
 import sys
 import os
 
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+
 REQUIRED = [
     'main.js', 'preload.js', 'wa-scan.js', 'wa-store.js', 'channels.js',
     'pagehook.js', 'gateway.html', 'tray.png', 'logo-badge.png', 'package.json',
@@ -49,7 +54,7 @@ def main():
 
     for f in REQUIRED:
         if f not in files:
-            problems.append('ناقص في الباكدج: ' + f)
+            problems.append('missing from package: ' + f)
 
     for name in sorted(files):
         if not name.endswith('.js') or name.startswith('node_modules/'):
@@ -62,14 +67,14 @@ def main():
             target = m.group(1)
             cands = [target, target + '.js', target + '.json', target + '/index.js']
             if not any(c in files for c in cands):
-                problems.append('%s بينادي ./%s ومش موجود في الباكدج' % (name, target))
+                problems.append('%s requires ./%s but it is not in the package' % (name, target))
 
     if problems:
         print('\nFAIL:')
         for p in problems:
             print('  - ' + p)
         return 1
-    print('OK: كل الـ require موجودة، وكل الملفات المطلوبة متضمّنة')
+    print('OK: all local requires resolve and every required file is packaged')
     return 0
 
 
