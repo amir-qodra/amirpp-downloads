@@ -2494,9 +2494,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.27';
+const APP_VERSION = '1.0.30';
 const APP_RELEASED_AT = '2026-12-28T03:44:00Z';
-const LATEST_VERSION = 'v1.0.27';
+const LATEST_VERSION = 'v1.0.30';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': زر رجوع في البوابة، قراءة صفحاتك باسمها وصورتها، نافذة تحديث عند الفتح.' };
   try {
@@ -2508,8 +2508,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: 'v1.0.27', apk: 'v1.0.0', portable: 'v1.0.14' };
+const FALLBACK_VERSION = { setup: 'v1.0.30', apk: 'v1.0.0', portable: 'v1.0.14' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.30.exe': 'setup',
   'Amir-Sender-Setup-1.0.27.exe': 'setup',
   'Amir-Sender-Setup-1.0.26.exe': 'setup',
   'Amir-Sender-Setup-1.0.25.exe': 'setup',
@@ -2812,8 +2813,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80446214,
-        sizeMB: Math.round(80446214 / 1048576),
+        size: 80757115,
+        sizeMB: Math.round(80757115 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2843,12 +2844,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: 1s1E3EiXrJP2nJHS3iMnro1t1pLF7/O1RTslChDMqK5rygUbIycoknvNmti2AErMmFihkfLIau8dfVak2TweUQ==',
-        '    size: 80446214',
-        '    blockMapSize: 85675',
+        '    sha512: Lkvl0lpC1t/MifLb2TfUcLZSt525XdiJfF1TLutiJ6XX7Sg0wBEnf7JuCE9DdxTYFkzAN3/JDs2zbdxBwcgroQ==',
+        '    size: 80757115',
+        '    blockMapSize: 85932',
         'path: ' + fname,
-        'sha512: 1s1E3EiXrJP2nJHS3iMnro1t1pLF7/O1RTslChDMqK5rygUbIycoknvNmti2AErMmFihkfLIau8dfVak2TweUQ==',
-        "releaseDate: '2026-12-28T04:03:00.000Z'",
+        'sha512: Lkvl0lpC1t/MifLb2TfUcLZSt525XdiJfF1TLutiJ6XX7Sg0wBEnf7JuCE9DdxTYFkzAN3/JDs2zbdxBwcgroQ==',
+        "releaseDate: '2026-12-28T04:19:00.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
