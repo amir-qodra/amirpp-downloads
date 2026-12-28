@@ -116,89 +116,91 @@ const PAGES_SCRIPT = {
       const login = document.querySelector('input[name="pass"], input#email');
       if (login) return { ok: false, reason: 'not_connected', error: 'مفيش جلسة مسجلة' };
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      // المصدر الأول: لينكات الصفحات في facebook.com/pages/?category=your_pages (الاسم = نص اللينك، الـ ID = /<id>)
-      const strictRe = /^(?:https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com)?\\/(\\d{8,25})\\/?(?:[?#]|$)/;
-      const pick = (href) => {
-        const h = String(href || '');
-        const bare = h.match(/^https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com\\/(\\d{8,25})\\/?(?:[?#]|$)/);
-        if (bare) return bare[1];
-        return (h.match(/\\/pages\\/[^/]+\\/(\\d+)/) || [])[1]
-          || (h.match(/profile\\.php\\?id=(\\d+)/) || [])[1]
-          || (h.match(/asset_id=(\\d+)/) || [])[1]
-          || (h.match(/\\/(\\d{10,20})/) || [])[1] || '';
+      // أسماء مش صفحات: عناصر مينيو/أزرار/عناوين أقسام
+      const BAD = /^(إنشاء منشور|إنشاء صفحة|إنشاء|نشر|عرض الكل|عرض المزيد|المزيد|شوف الكل|إظهار الكل|الحسابات|الصفحات الإخبارية|الصفحات|الإعدادات|المستخدمون|الأشخاص|الأدوار|مصادر البيانات|الحسابات الإعلانية|الكتالوجات|البكسل|التطبيقات|نظرة عامة|الأمان|الفوترة|المدفوعات|البريد الوارد|الرسائل|الرؤى|استكشاف|الرئيسية|الإشعارات|Followed Pages|Create|Create post|Create Page|See all|See more|Settings|People|Accounts|News Pages|Pages|Inbox|Messages|Insights|Explore|Home|Notifications)$/i;
+      const badName = (n) => {
+        const t = String(n || '').trim();
+        if (!t || t.length < 2 || t.length > 80) return true;
+        if (/^\d+$/.test(t)) return true;
+        if (/^صفحة\s*\d+$/.test(t)) return false;
+        return BAD.test(t);
       };
+      const strictRe = /^(?:https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com)?\\/(\\d{8,25})\\/?(?:[?#]|$)/;
       const cleanName = (t) => String(t || '').split('\\n').map((x) => x.trim()).filter((x) => x && x.length > 1)[0] || '';
-      // كل لينكات الصفحات اللي في الصفحة (مش أول واحدة بس)
+      // كل لينكات الصفحات الحقيقية (لينك الصفحة = /<id>) — مش عناصر المينيو
       const scanPages = () => {
         const out = [];
         const seen = {};
-        const push = (id, name, picture) => {
-          const n = (name || '').trim().slice(0, 80);
-          if (!n || n.length < 2) return;
-          const key = id || n;
-          if (seen[key]) return;
-          seen[key] = 1;
-          out.push({ id: id || '', name: n, picture: picture || '' });
-        };
         for (const a of [...document.querySelectorAll('a[href]')]) {
           const sm = strictRe.exec(a.getAttribute('href') || '');
           if (!sm) continue;
-          const nm = cleanName(a.textContent);
-          push(sm[1], nm || ('صفحة ' + sm[1]), '');
+          const nm = cleanName(a.textContent) || cleanName(a.getAttribute('aria-label'));
+          if (badName(nm)) continue;
+          const key = sm[1];
+          if (seen[key]) continue;
+          seen[key] = 1;
+          out.push({ id: sm[1], name: nm.slice(0, 80), picture: '' });
         }
         return out;
       };
-      // القايمة بترسم على مراحل: نستنى لحد ما العدد يثبت
+      const clickSeeAll = () => {
+        const els = [...document.querySelectorAll('div[role="button"], a, span')]
+          .filter((el) => /^(شوف الكل|عرض الكل|إظهار الكل|See all|Show all)$/i.test((el.innerText || '').trim()));
+        for (const b of els.slice(0, 2)) { try { b.click(); } catch (e) { /* ignore */ } }
+        return els.length;
+      };
+      // القايمة بترسم على مراحل — بنلف لتحت ونفتح «شوف الكل» لحد ما العدد يثبت
       let out = scanPages();
       let stable = 0;
-      for (let i = 0; i < 10; i++) {
-        await sleep(300);
+      for (let i = 0; i < 12; i++) {
+        await sleep(400);
+        if (i === 1 || i === 4 || i === 7) {
+          try { window.scrollTo(0, document.body.scrollHeight); } catch (e) { /* ignore */ }
+          clickSeeAll();
+        }
         const now = scanPages();
         if (now.length > out.length) { out = now; stable = 0; continue; }
         if (now.length === out.length) stable++;
         if (out.length && stable >= 3) break;
       }
       if (out.length) return { ok: true, pages: out, url: location.href, via: 'pages' };
-      // احتياطي ١: أي لينك صفحة في الصفحة (Business Suite وغيره)
-      const looseSeen = {};
-      const loosePush = (arr, id, name, picture) => {
-        const n = (name || '').trim().slice(0, 80);
-        if (!n || n.length < 2) return;
-        const key = id || n;
-        if (looseSeen[key]) return;
-        looseSeen[key] = 1;
-        arr.push({ id: id || '', name: n, picture: picture || '' });
+      // احتياطي ١: أي لينك صفحة حقيقي في الصفحة (Business Suite وغيره) — بدون asset_id لأنه مش صفحة
+      const pick = (href) => {
+        const h = String(href || '');
+        return (h.match(/^https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com\\/(\\d{8,25})\\/?(?:[?#]|$)/) || [])[1]
+          || (h.match(/\\/pages\\/[^/]+\\/(\\d{8,25})/) || [])[1]
+          || (h.match(/profile\\.php\\?id=(\\d{8,25})/) || [])[1]
+          || (h.match(/[?&]page_id=(\\d{8,25})/) || [])[1] || '';
       };
       const loose = [];
+      const looseSeen = {};
       for (const a of [...document.querySelectorAll('a[href]')]) {
         const href = a.getAttribute('href') || '';
-        if (!/pages|profile\\.php|asset_id/.test(href)) continue;
         const id = pick(href);
+        if (!id) continue;
         const holder = a.closest('div[role="listitem"], div[role="row"], li, tr, div') || a;
         const img = a.querySelector('img') || holder.querySelector('img');
-        let name = cleanName(a.textContent) || cleanName(a.getAttribute('aria-label')) || cleanName(img && img.getAttribute('alt'));
-        if (!name) {
-          const row = a.closest('tr, [role="row"], div[role="listitem"]') || holder;
-          name = cleanName(row && row.innerText);
-        }
-        if (!name && id) name = 'صفحة ' + id;
-        loosePush(loose, id, name, (img && img.src) || '');
-        if (loose.length >= 40) break;
-      }
-      if (!loose.length) {
-        const html = document.documentElement ? document.documentElement.innerHTML : '';
-        const re = /asset_id=(\\d{8,20})/g;
-        let m;
-        while ((m = re.exec(html)) && loose.length < 40) loosePush(loose, m[1], 'صفحة ' + m[1], '');
+        let nm = cleanName(a.textContent) || cleanName(a.getAttribute('aria-label')) || cleanName(img && img.getAttribute('alt'));
+        if (!nm) nm = cleanName(holder.innerText);
+        if (badName(nm)) continue;
+        if (looseSeen[id]) continue;
+        looseSeen[id] = 1;
+        loose.push({ id: id, name: nm.slice(0, 80), picture: (img && img.src) || '' });
+        if (loose.length >= 60) break;
       }
       if (loose.length) return { ok: true, pages: loose, url: location.href, via: 'links' };
       // احتياطي ٢: اللي جمعه اعتراض GraphQL (pagehook.js)
       const hooked = Array.isArray(window.__amirPages) ? window.__amirPages : [];
       const viaHook = [];
+      const hookSeen = {};
       for (const hp of hooked) {
         if (!hp) continue;
-        loosePush(viaHook, String(hp.id || ''), String(hp.name || ''), String(hp.picture || ''));
-        if (viaHook.length >= 40) break;
+        const id = String(hp.id || '');
+        const nm = String(hp.name || '').trim();
+        if (!id || badName(nm) || hookSeen[id]) continue;
+        hookSeen[id] = 1;
+        viaHook.push({ id: id, name: nm.slice(0, 80), picture: String(hp.picture || '') });
+        if (viaHook.length >= 60) break;
       }
       if (viaHook.length) return { ok: true, pages: viaHook, url: location.href, via: 'hook' };
       const body = (document.body && document.body.innerText || '').toLowerCase();

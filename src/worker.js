@@ -2526,11 +2526,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.44';
+const APP_VERSION = '1.0.45';
 const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
-const LATEST_VERSION = 'v1.0.44';
+const LATEST_VERSION = 'v1.0.45';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': واتساب بنافذة واحدة للربط والسحب ومنع النوافذ المنبثقة + نسبة تحميل حقيقية في نافذة التحديث.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قايمة الصفحات بقت كاملة (بلف على الصفحة و«شوف الكل») ومن غير أي عنصر مش صفحة.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2540,8 +2540,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.44', apk: 'v1.0.0', portable: '1.0.44' };
+const FALLBACK_VERSION = { setup: '1.0.45', apk: 'v1.0.0', portable: '1.0.45' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.45.exe': 'setup',
   'Amir-Sender-Setup-1.0.44.exe': 'setup',
   'Amir-Sender-Setup-1.0.43.exe': 'setup',
   'Amir-Sender-Setup-1.0.42.exe': 'setup',
