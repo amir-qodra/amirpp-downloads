@@ -298,6 +298,7 @@ let waPaused = false;
 let lastBridgeState = '';
 let lastSentId = '';
 let repeatCount = 0;
+let lastHeartbeatAt = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -519,7 +520,7 @@ async function waLoop() {
   if (waBusy || !waWin || waWin.isDestroyed() || !waToken) return;
   waBusy = true;
   try {
-    const st = await waExec(`(() => { const pane = document.querySelector('#pane-side, [data-testid="chat-list"]'); return { logged: !!pane, body: (document.body.innerText || '').slice(0, 100000) }; })()`);
+    const st = await waExec(`(() => { const pane = document.querySelector('#pane-side, [data-testid="chat-list"]'); return { logged: !!pane, loading: !document.querySelector('#app') || document.readyState !== 'complete', body: (document.body.innerText || '').slice(0, 100000) }; })()`);
     if (!st) return;
     const warn = WA_WARN.find((w) => st.body.includes(w));
     if (warn) {
@@ -528,7 +529,9 @@ async function waLoop() {
       stopBridge();
       return;
     }
-    const bState = st.logged ? 'connected' : 'off';
+    // لو الصفحة لسه بتحمّل، الحالة loading مش off — ومفيش فشل
+    const loading = !!(st && st.loading);
+    const bState = st.logged ? 'connected' : (loading ? 'loading' : 'off');
     if (bState !== lastBridgeState) {
       lastBridgeState = bState;
       deskLog('whatsapp', 'main', 'bridge', 'token=' + (waToken ? 'ok' : 'fail') + ' | state=' + bState + ' | campaign-check=' + (st.logged ? 'pass' : 'fail'));
@@ -537,7 +540,12 @@ async function waLoop() {
       await bridgeCall('/api/bridge/state', { status: 'pairing', info: 'مستني مسح الكود' });
       return;
     }
-    await bridgeCall('/api/bridge/state', { status: 'ready', info: '' });
+    const hb = await bridgeCall('/api/bridge/state', { status: 'ready', info: '' });
+    const nowMs = Date.now();
+    if (!lastHeartbeatAt || nowMs - lastHeartbeatAt > 60000) {
+      lastHeartbeatAt = nowMs;
+      deskLog('whatsapp', 'main', 'heartbeat', 'state=ready | result=' + (hb ? 'ok' : 'fail') + ' | campaign-check=pass | token=' + (waToken ? 'ok' : 'fail'));
+    }
     const nx = await bridgeCall('/api/bridge/next', null, 'GET');
     if (!nx || !nx.item) return;
     const phone = String(nx.item.handle || '').replace(/[^0-9]/g, '');

@@ -898,6 +898,7 @@
           const st = await api('/state');
           state.stats = st.stats || state.stats;
           renderStats();
+          refreshCampaignButtons();
           await refreshLog();
           updateMonitor();
           toast(res.campaign.status === 'done' ? 'الحملة خلصت' : 'الحملة اتوقفت', res.campaign.status === 'done' ? 'ok' : 'err');
@@ -911,12 +912,43 @@
     state.pollTimer = setInterval(tick, 2000);
   }
 
+  async function pauseCampaign() {
+    if (!state.campaign) return;
+    try {
+      await api('/campaigns/' + state.campaign.id + '/pause', { method: 'POST' });
+      toast('اتوقفت مؤقتًا — تقدر تكمل من نفس النقطة', 'ok');
+      refreshCampaignButtons();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  async function resumeCampaign() {
+    if (!state.campaign) return;
+    try {
+      await api('/campaigns/' + state.campaign.id + '/resume', { method: 'POST' });
+      toast('رجعت تكمل من نفس النقطة', 'ok');
+      refreshCampaignButtons();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  function refreshCampaignButtons() {
+    const st = (state.campaign && state.campaign.status) || '';
+    const bStop = $('btn-stop');
+    const bPause = $('btn-pause');
+    const bResume = $('btn-continue');
+    const running = st === 'running' || st === 'awaiting_desktop';
+    const paused = st === 'paused';
+    if (bStop) bStop.classList.toggle('hidden', !(running || paused));
+    if (bPause) bPause.classList.toggle('hidden', !running);
+    if (bResume) bResume.classList.toggle('hidden', !paused);
+  }
+
   async function stopCampaign() {
     if (!state.campaign) return;
     try {
       const res = await api('/campaigns/' + state.campaign.id + '/stop', { method: 'POST' });
       if (res.user) { state.user = res.user; renderHeader(); }
       toast('اتوقفت، ورجع ' + res.refunded + ' رسالة للرصيد', 'ok');
+      refreshCampaignButtons();
     } catch (e) {
       toast(e.message, 'err');
     }
@@ -2568,6 +2600,8 @@
     $('warn-cancel').addEventListener('click', () => $('modal-warning').classList.add('hidden'));
     $('warn-continue').addEventListener('click', startCampaign);
     $('btn-stop').addEventListener('click', () => { const m = $('modal-stop'); if (m) m.classList.remove('hidden'); else stopCampaign(); });
+    if ($('btn-pause')) $('btn-pause').addEventListener('click', pauseCampaign);
+    if ($('btn-continue')) $('btn-continue').addEventListener('click', resumeCampaign);
     const rs = $('btn-resume');
     if (rs) rs.addEventListener('click', () => {
       if (!state.campaign || !state.campaign.id) return;

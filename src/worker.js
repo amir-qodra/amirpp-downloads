@@ -1370,7 +1370,7 @@ async function handleApi(request, env, url) {
     return json({ campaigns: rows.results || [] });
   }
 
-  const cm = path.match(/^\/api\/campaigns\/([^/]+)(\/stop|\/start|\/next|\/progress)?$/);
+  const cm = path.match(/^\/api\/campaigns\/([^/]+)(\/stop|\/start|\/pause|\/resume|\/next|\/progress)?$/);
   if (cm) {
     const id = cm[1];
     const row = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ? AND user_id = ?').bind(id, user.id).first();
@@ -1395,9 +1395,33 @@ async function handleApi(request, env, url) {
       return json({ ok: true, status: 'running' });
     }
 
+    if (cm[2] === '/pause' && method === 'POST') {
+      // إيقاف مؤقت: بنوقف التشغيل وبنسيب المؤشر مكانه — الاستكمال بيكمل من نفس النقطة
+      const stub = env.CAMPAIGN_RUNNER.get(env.CAMPAIGN_RUNNER.idFromName(id));
+      await stub.fetch('https://do/stop', { method: 'POST', body: JSON.stringify({ campaignId: id }) });
+      await env.DB.prepare("UPDATE campaigns SET status = 'paused', stopped_reason = 'user_pause', updated_at = ? WHERE id = ? AND status IN ('running','awaiting_desktop')")
+        .bind(new Date().toISOString(), id).run();
+      await audit(env, user, 'campaign_paused', 'إيقاف مؤقت: ' + row.name, request);
+      const fresh0 = await env.DB.prepare('SELECT status, cursor, sent, failed, total FROM campaigns WHERE id = ?').bind(id).first();
+      return json({ ok: true, status: 'paused', campaign: fresh0 });
+    }
+
+    if (cm[2] === '/resume' && method === 'POST') {
+      const stub = env.CAMPAIGN_RUNNER.get(env.CAMPAIGN_RUNNER.idFromName(id));
+      await env.DB.prepare("UPDATE campaigns SET status = 'running', stopped_reason = NULL, error = NULL, updated_at = ? WHERE id = ?")
+        .bind(new Date().toISOString(), id).run();
+      await stub.fetch('https://do/start', { method: 'POST', body: JSON.stringify({ campaignId: id }) });
+      await audit(env, user, 'campaign_resumed', 'استكمال حملة: ' + row.name, request);
+      const fresh1 = await env.DB.prepare('SELECT status, cursor, sent, failed, total FROM campaigns WHERE id = ?').bind(id).first();
+      return json({ ok: true, status: 'running', campaign: fresh1 });
+    }
+
     if (cm[2] === '/stop' && method === 'POST') {
       const stub = env.CAMPAIGN_RUNNER.get(env.CAMPAIGN_RUNNER.idFromName(id));
       await stub.fetch('https://do/stop', { method: 'POST', body: JSON.stringify({ campaignId: id }) });
+      await env.DB.prepare("UPDATE campaigns SET status = 'stopped', stopped_reason = 'user_stop', updated_at = ? WHERE id = ? AND status IN ('running','paused','awaiting_desktop')")
+        .bind(new Date().toISOString(), id).run();
+      await audit(env, user, 'campaign_stopped', 'إيقاف نهائي: ' + row.name, request);
       const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first();
       const unsent = Math.max(0, c.total - c.sent - c.failed);
       const refundMult = creditsFor(c.channel || 'facebook');
@@ -2571,7 +2595,7 @@ const APP_VERSION = '1.0.59';
 const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
 const LATEST_VERSION = 'v1.0.59';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': نافذة واتساب بتحمّل الصفحة فعليًا وبستنى did-finish-load قبل أي قراءة أو إرسال، مع سطر wa-win قبل وبعد التحميل.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': نافذة واتساب بتحمّل الصفحة وتستنى التحميل قبل أي قراءة أو إرسال، heartbeat للجسر، إيقاف مؤقت واستكمال للحملة، وصفحات فيسبوك من كل المصادر مع كليك المبدل.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {

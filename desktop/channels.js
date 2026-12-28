@@ -162,6 +162,17 @@ const PAGES_SCRIPT = {
         return els.length;
       };
       // القايمة بترسم على مراحل — بنلف لتحت ونفتح «شوف الكل» لحد ما العدد يثبت
+      // نحاول نفتح مبدل الصفحات في الهيدر الأول (لو موجود) وبعدها نقرا القايمة
+      let clickedSwitcher = 0;
+      try {
+        const cands = [...document.querySelectorAll('div[role="button"], a[role="button"], [aria-label]')].filter((el) => {
+          const t = ((el.getAttribute('aria-label') || '') + ' ' + (el.innerText || '')).trim();
+          if (!/مبدل|تبديل|الصفحات|الحساب|Switch|Pages|Account/i.test(t)) return false;
+          try { const r = el.getBoundingClientRect(); return r.width > 40 && r.height > 20; } catch (e) { return false; }
+        });
+        for (const el of cands.slice(0, 2)) { try { el.click(); clickedSwitcher++; } catch (e) { /* ignore */ } }
+        if (clickedSwitcher) await sleep(2500);
+      } catch (e) { /* ignore */ }
       let out = scanPages();
       let stable = 0;
       for (let i = 0; i < 12; i++) {
@@ -175,7 +186,7 @@ const PAGES_SCRIPT = {
         if (now.length === out.length) stable++;
         if (out.length && stable >= 3) break;
       }
-      if (out.length) return { ok: true, pages: out, url: location.href, via: 'pages' };
+      if (out.length) return { ok: true, pages: out, url: location.href, via: 'pages', switcher: clickedSwitcher };
       // احتياطي ١: أي لينك صفحة حقيقي في الصفحة (Business Suite وغيره) — بدون asset_id لأنه مش صفحة
       const pick = (href) => {
         const h = String(href || '');
