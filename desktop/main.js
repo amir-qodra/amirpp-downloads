@@ -669,9 +669,10 @@ async function probeChannel(ch, senderId, opts) {
     if (res.title) patch.name = res.title;
     if (res.handles && res.handles.length) patch.handle = '@' + res.handles[0];
     if (res.pages && res.pages.length) patch.pages = res.pages.slice(0, 20);
+    if (res.adAccounts && res.adAccounts.length) patch.adAccounts = res.adAccounts.slice(0, 20);
     chanStore.set(key, patch);
     deskLog(ch, senderId, 'probe', status + (patch.name ? ' — ' + patch.name : '') + (patch.handle ? ' ' + patch.handle : ''));
-    return { ok: true, status: status, name: patch.name || '', handle: patch.handle || '', pages: patch.pages || [] };
+    return { ok: true, status: status, name: patch.name || '', handle: patch.handle || '', pages: patch.pages || [], adAccounts: patch.adAccounts || [] };
   } catch (e) {
     return { ok: false, status: 'off', error: 'تعذر فحص الجلسة' };
   }
