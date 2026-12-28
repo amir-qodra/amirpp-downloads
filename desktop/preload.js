@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('amirppDesktop', {
   bridgeStop: () => ipcRenderer.invoke('wa:stop'),
   collectNow: () => ipcRenderer.invoke('collect:now'),
   scrapeWhatsApp: (payload) => ipcRenderer.invoke('wa:scrape', payload),
+  diagLog: () => ipcRenderer.invoke('diag:log'),
+  diagSave: () => ipcRenderer.invoke('diag:save'),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
   applyUpdate: () => ipcRenderer.invoke('app:applyUpdate'),

@@ -721,6 +721,89 @@ const SEARCH_BOX = {
 
 function chanKey(ch, senderId) { return ch + ':' + (senderId || 'main'); }
 
+
+/* ---------- شاشة التشخيص: آخر سطور اللوج + حالة الصفحات والجلسات ---------- */
+function diagLogTail(lines) {
+  const n = Math.max(10, Math.min(Number(lines) || 50, 300));
+  try {
+    const p = path.join(app.getPath('userData'), 'desk.log');
+    if (!fs.existsSync(p)) return { ok: false, error: 'ملف desk.log لسه مش موجود', path: p, text: '' };
+    const raw = fs.readFileSync(p, 'utf8');
+    const all = raw.split('\n').filter(Boolean);
+    return { ok: true, path: p, text: all.slice(-n).join('\n'), total: all.length };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e), text: '' };
+  }
+}
+
+function diagPickLine(text, tag) {
+  const lines = String(text || '').split('\n').filter((l) => l.includes(tag));
+  return lines.length ? lines[lines.length - 1] : '';
+}
+
+async function diagStatus() {
+  const out = { at: new Date().toISOString(), userData: app.getPath('userData'), version: app.getVersion(), facebook: {}, whatsapp: {} };
+  const tail = diagLogTail(300);
+  const text = tail.text || '';
+  // فيسبوك: آخر سطر pages-debug
+  const fb = diagPickLine(text, 'pages-debug');
+  out.facebook.lastLine = fb || 'مفيش سطر pages-debug لسه — افتح حسابات الإعلانات وجرّب «حاول تاني» مرة واحدة';
+  try {
+    const m = fb.match(/count=(\d+)/) || fb.match(/(\d+)\s*صفحة/);
+    out.facebook.pagesFound = m ? Number(m[1]) : null;
+  } catch { out.facebook.pagesFound = null; }
+  out.facebook.ok = /count=[1-9]/.test(fb);
+  // واتساب: آخر سطر probe + فحص حي دلوقتي
+  out.whatsapp.lastProbe = diagPickLine(text, 'probe') || 'مفيش سطر probe لسه';
+  try {
+    if (waWin && !waWin.isDestroyed()) {
+      const live = await waExec(`(() => ({ pane: !!document.querySelector('#pane-side'), app: !!document.querySelector('#app'), url: location.href, title: document.title, wid: (localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid') || '') }))()`);
+      out.whatsapp.live = live || null;
+      out.whatsapp.loggedIn = !!(live && (live.pane || live.app));
+    } else {
+      out.whatsapp.live = null;
+      out.whatsapp.loggedIn = false;
+      out.whatsapp.note = 'نافذة واتساب مش مفتوحة دلوقتي — افتح «ربط واتساب» الأول';
+    }
+  } catch (e) {
+    out.whatsapp.error = String((e && e.message) || e);
+  }
+  out.ok = true;
+  return out;
+}
+
+function diagReport() {
+  const tail = diagLogTail(50);
+  const status = { userData: app.getPath('userData'), version: app.getVersion(), at: new Date().toISOString() };
+  const head = '=== Amir++ Sender — تقرير تشخيص ===\n' +
+    'النسخة: ' + status.version + '\n' +
+    'الوقت: ' + status.at + '\n' +
+    'مجلد البيانات: ' + status.userData + '\n' +
+    'عدد سطور اللوج: ' + (tail.total || 0) + '\n\n';
+  return head + (tail.text || tail.error || '');
+}
+
+ipcMain.handle('diag:log', async () => {
+  try {
+    const st = await diagStatus();
+    const tail = diagLogTail(50);
+    return { ok: true, text: diagReport(), status: st, logPath: tail.path || '', lines: tail.total || 0 };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle('diag:save', async () => {
+  try {
+    const r = await dialog.showSaveDialog({ title: 'حفظ تقرير التشخيص', defaultPath: 'amirpp-diagnostic.txt', filters: [{ name: 'Text', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    fs.writeFileSync(r.filePath, diagReport(), 'utf8');
+    return { ok: true, path: r.filePath };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
 function deskLog(channel, senderId, action, detail) {
   const row = { channel: channel, senderId: senderId || '', action: action, detail: String(detail || '').slice(0, 300), at: new Date().toISOString() };
   // نسخة محلية دايمًا (بتشتغل حتى لو الجلسة مش متصلة)

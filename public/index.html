@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push((e.message||"")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){window.__errs.push("rej:"+((e.reason&&e.reason.message)||e.reason))});</script>
-<link rel="stylesheet" href="styles.css?v=95ba60e3b2">
+<link rel="stylesheet" href="styles.css?v=c3ddb44ad2">
 </head>
 <body>
 <div id="boot-splash" style="position:fixed;inset:0;z-index:99999;background:#0b1220;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">
@@ -294,6 +294,7 @@
       <button class="btn small" id="wa-scan-deep">سحب كامل + عدد الرسايل</button>
       <button class="btn small ghost" id="wa-export">تصدير CSV / Excel</button>
       <button class="btn small ghost" id="wa-use">استخدام أرقام واتساب في حملة</button>
+      <button class="btn small ghost" id="diag-open">تشخيص (لوج وحالة الربط)</button>
     </div>
     <div class="wa-progress hidden" id="wa-progress">
       <div class="wa-bar"><span id="wa-bar-fill"></span></div>
@@ -1054,6 +1055,20 @@
   </div>
 </div>
 
+<div class="modal-backdrop hidden" id="modal-diag">
+  <div class="modal" style="max-width:720px;width:96%">
+    <div class="modal-head"><h3>تشخيص — آخر ٥٠ سطر</h3></div>
+    <p class="tiny muted" id="diag-summary">بيقرأ اللوج…</p>
+    <pre id="diag-text" style="max-height:320px;overflow:auto;background:#0b1220;color:#d6e2f5;font-size:11.5px;line-height:1.7;padding:10px;border-radius:10px;direction:ltr;text-align:left;white-space:pre-wrap"></pre>
+    <p class="tiny muted" id="diag-path"></p>
+    <div class="modal-actions">
+      <button class="btn primary" id="diag-copy">انسخ التقرير</button>
+      <button class="btn" id="diag-save">احفظ ملف</button>
+      <button class="btn ghost" id="diag-close">إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <div id="offline-modal" class="offline-modal hidden">
   <div class="offline-card">
     <div class="offline-icon">⚠</div>
@@ -1199,6 +1214,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="engine.js"></script>
-<script src="app.js?v=2f8c69c2e2"></script>
+<script src="app.js?v=35f0e50b29"></script>
 </body>
 </html>

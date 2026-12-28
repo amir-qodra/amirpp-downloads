@@ -2135,6 +2135,58 @@
       waSrc.addEventListener('change', syncChips);
       syncChips();
     }
+
+    const diagOpen = $('diag-open');
+    if (diagOpen) diagOpen.addEventListener('click', async () => {
+      const box = $('diag-text');
+      const sum = $('diag-summary');
+      const pth = $('diag-path');
+      if (box) box.textContent = 'بيقرأ…';
+      $('modal-diag').classList.remove('hidden');
+      const d = window.amirppDesktop;
+      if (!d || typeof d.diagLog !== 'function') {
+        if (box) box.textContent = 'شاشة التشخيص بتشتغل من نسخة الويندوز بس.';
+        if (sum) sum.textContent = '';
+        return;
+      }
+      try {
+        const r = await d.diagLog();
+        if (!r || !r.ok) {
+          if (box) box.textContent = (r && r.error) || 'مش قادر أقرأ اللوج';
+          return;
+        }
+        if (box) box.textContent = r.text || '(فاضي)';
+        const st = r.status || {};
+        const fb = st.facebook || {};
+        const wa = st.whatsapp || {};
+        if (sum) {
+          sum.textContent = 'فيسبوك: ' + (fb.ok ? 'رجّع ' + fb.pagesFound + ' صفحة' : 'مفيش صفحات — ' + (fb.lastLine || '')) +
+            ' · واتساب: ' + (wa.loggedIn ? 'الجلسة مقروءة' : 'الجلسة مش مقروءة') +
+            (wa.note ? ' (' + wa.note + ')' : '');
+        }
+        if (pth) pth.textContent = 'ملف اللوج: ' + (r.logPath || '—') + ' · عدد السطور: ' + (r.lines || 0);
+      } catch (e) {
+        if (box) box.textContent = 'خطأ: ' + e.message;
+      }
+    });
+    const diagCopy = $('diag-copy');
+    if (diagCopy) diagCopy.addEventListener('click', async () => {
+      const v = $('diag-text').textContent || '';
+      try { await navigator.clipboard.writeText(v); toast('اتنسخ', 'ok'); } catch { toast('انسخه يدويًا', 'err'); }
+    });
+    const diagSave = $('diag-save');
+    if (diagSave) diagSave.addEventListener('click', async () => {
+      const d = window.amirppDesktop;
+      if (!d || typeof d.diagSave !== 'function') { toast('بيشتغل من نسخة الويندوز بس', 'err'); return; }
+      try {
+        const r = await d.diagSave();
+        if (r && r.ok) toast('اتحفظ: ' + r.path, 'ok');
+        else if (r && !r.canceled) toast((r && r.error) || 'مش قادر أحفظ', 'err');
+      } catch (e) { toast(e.message, 'err'); }
+    });
+    const diagClose = $('diag-close');
+    if (diagClose) diagClose.addEventListener('click', () => $('modal-diag').classList.add('hidden'));
+
     const waGroupsLoad = $('wa-groups-load');
     if (waGroupsLoad) waGroupsLoad.addEventListener('click', loadWaGroups);
     // سحب وإفلات الصور والفيديو
