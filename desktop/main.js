@@ -316,6 +316,43 @@ function waEnsure(show) {
   return waWin;
 }
 
+// تنفيذ في الـ MAIN world بتاع الصفحة عن طريق Chrome DevTools Protocol
+async function waCdpEval(js, ms) {
+  const w = waEnsure(true);
+  if (!w || w.isDestroyed()) return { ok: false, error: 'no-window' };
+  const dbg = w.webContents.debugger;
+  try { if (!dbg.isAttached()) dbg.attach('1.3'); } catch (e) { /* متصل بالفعل */ }
+  try {
+    const r = await Promise.race([
+      dbg.sendCommand('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true, userGesture: true }),
+      sleep(ms || 25000).then(() => ({ __timeout: true })),
+    ]);
+    if (r && r.__timeout) return { ok: false, error: 'timeout' };
+    if (r && r.exceptionDetails) return { ok: false, error: String((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text || 'exception') };
+    return { ok: true, value: (r && r.result && r.result.value) || null };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+// تنفيذ بحقن <script> في الصفحة نفسها — بيلف في الـ main world زي content script
+async function waScriptTagEval(js, ms) {
+  const w = waEnsure(true);
+  if (!w || w.isDestroyed()) return { ok: false, error: 'no-window' };
+  const key = '__amirpp_res_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+  const body = 'window[' + JSON.stringify(key) + '] = (async () => { try { return await (' + js + '); } catch (e) { return { ok: false, reason: "script-error", error: String((e && e.message) || e) }; } })();';
+  const boot = '(function(){try{var s=document.createElement("script");s.textContent=' + JSON.stringify(body) + ';(document.head||document.documentElement).appendChild(s);s.remove();return true;}catch(e){return false;}})()';
+  const ok = await waExec(boot);
+  if (!ok) return { ok: false, error: 'inject-failed' };
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 25000)) {
+    await sleep(600);
+    const v = await waExec('(async () => { const p = window[' + JSON.stringify(key) + ']; if (!p) return null; const r = await p; window[' + JSON.stringify(key) + '] = null; return r; })()');
+    if (v) return { ok: true, value: v };
+  }
+  return { ok: false, error: 'timeout' };
+}
+
 function waWinInfo() {
   try {
     const w = waWin && !waWin.isDestroyed() ? waWin : null;
@@ -557,21 +594,43 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
     if (!logged) return { ok: false, error: 'واتساب مش مسجل دخول — امسح كود QR من نافذة واتساب الأول' };
     await sleep(2500);
 
-    // (١) نحاول نقرا من داخل واتساب نفسه (store) — أدق وأسرع وأثبت من الشاشة
+    // (١) نقرا من داخل واتساب نفسه — بنجرب CDP (main world) ثم script tag ثم executeJavaScript
+    //     ولو كله فشل: IndexedDB مباشرة. وكل محاولة بتتسجل في اللوج.
     const storeMap = new Map();
     let storeGroups = null;
     let storeContacts = null;
     let storeSrc = 'dom';
+    const methods = [
+      ['cdp', waCdpEval],
+      ['script-tag', waScriptTagEval],
+      ['executeJavaScript', async (code, ms) => ({ ok: true, value: await waExec(code) })],
+    ];
+    const tryAll = async (snippet, label) => {
+      for (const m of methods) {
+        let r = null;
+        try { r = await m[1](snippet, 25000); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+        const v = r && r.ok ? r.value : null;
+        const good = !!(v && v.ok && Array.isArray(v.chats) && v.chats.length);
+        deskLog('whatsapp', 'main', label + '-try', m[0] + ' → ' + (good
+          ? ('نجح chats=' + v.chats.length)
+          : ('فشل ' + String((v && (v.reason || v.error)) || (r && r.error) || 'no-result'))));
+        if (good) return { res: v, via: m[0] };
+      }
+      return null;
+    };
     try {
-      const storeRes = await waExec(waStore.STORE_LIST_SNIPPET);
-    deskLog('whatsapp', 'main', 'store-scan', storeRes && storeRes.ok
-      ? ('نجح — ' + Number((storeRes.chats || []).length) + ' محادثة')
-      : ('فشل (' + String((storeRes && storeRes.reason) || 'unknown') + ') — رجعنا للشاشة'));
-      if (storeRes && storeRes.ok && Array.isArray(storeRes.chats) && storeRes.chats.length) {
-        storeSrc = 'store';
-        storeGroups = storeRes.groups || null;
-        storeContacts = storeRes.contacts || null;
-        for (const c of storeRes.chats) {
+      let hit = await tryAll(waStore.STORE_LIST_SNIPPET, 'store');
+      let usedSnippet = 'store';
+      if (!hit) {
+        hit = await tryAll(waStore.IDB_LIST_SNIPPET, 'idb');
+        usedSnippet = 'idb';
+      }
+      if (hit) {
+        const v = hit.res;
+        storeSrc = hit.via + ':' + usedSnippet;
+        storeGroups = v.groups || null;
+        storeContacts = v.contacts || null;
+        for (const c of v.chats) {
           const isGroup = !!c.isGroup;
           const phone = String(c.phone || '').replace(/[^0-9]/g, '');
           storeMap.set(c.id, {
@@ -589,44 +648,10 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
           });
         }
         deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan',
-          'نجح — chats=' + storeMap.size + ' contacts=' + (storeRes.contactCount || 0) + ' groups=' + (storeRes.groupCount || 0));
-        scrapeProgress({ phase: 'list', rounds: 0, conversations: storeMap.size, people: storeMap.size, withPhone: [...storeMap.values()].filter((x) => x.phone).length, src: 'store' });
+          'نجح (' + storeSrc + ') — chats=' + storeMap.size + ' contacts=' + (v.contactCount || 0) + ' groups=' + (v.groupCount || 0));
+        scrapeProgress({ phase: 'list', rounds: 0, conversations: storeMap.size, people: storeMap.size, withPhone: [...storeMap.values()].filter((x) => x.phone).length, src: storeSrc });
       } else {
-        deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan',
-          'فشل (' + ((storeRes && (storeRes.reason || storeRes.error)) || 'no-result') + ') keys=' + String(((storeRes && storeRes.keys) || []).join(',')).slice(0, 120) + ' — بنجرب IndexedDB');
-        // خطة بديلة: IndexedDB بتاع واتساب مباشرة (من غير حقن webpack)
-        try {
-          const idbRes = await waExec(waStore.IDB_LIST_SNIPPET);
-          deskLog('whatsapp', String(opts.senderId || 'default'), 'idb-scan',
-            idbRes && idbRes.ok
-              ? ('نجح — chats=' + Number((idbRes.chats || []).length) + ' contacts=' + Number(idbRes.contactCount || 0) + ' groups=' + Number(idbRes.groupCount || 0))
-              : ('فشل (' + String((idbRes && (idbRes.reason || idbRes.error)) || 'no-result') + ') stores=' + String(((idbRes && idbRes.stores) || []).join(',')).slice(0, 100)));
-          if (idbRes && idbRes.ok && Array.isArray(idbRes.chats) && idbRes.chats.length) {
-            storeSrc = 'idb';
-            storeGroups = idbRes.groups || null;
-            storeContacts = idbRes.contacts || null;
-            for (const c of idbRes.chats) {
-              const isGroup = !!c.isGroup;
-              const phone = String(c.phone || '').replace(/[^0-9]/g, '');
-              storeMap.set(c.id, {
-                convId: c.id,
-                kind: isGroup ? 'group' : (phone ? 'phone' : 'hidden'),
-                name: c.name || '',
-                phone: isGroup ? '' : phone,
-                handle: phone || ('wa:' + String(c.id).split('@')[0]),
-                snippet: '',
-                time: c.t ? new Date(c.t * 1000).toISOString() : '',
-                unread: Number(c.unread || 0),
-                hiddenNumber: !isGroup && !phone,
-                saved: c.isSaved,
-                msgCount: Number(c.msgCount || 0),
-              });
-            }
-            scrapeProgress({ phase: 'list', rounds: 0, conversations: storeMap.size, people: storeMap.size, withPhone: [...storeMap.values()].filter((x) => x.phone).length, src: 'idb' });
-          }
-        } catch (e2) {
-          deskLog('whatsapp', String(opts.senderId || 'default'), 'idb-scan', 'خطأ: ' + String((e2 && e2.message) || e2));
-        }
+        deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan', 'فشل (كل الطرق: cdp + script-tag + executeJavaScript + idb) — رجعنا للشاشة');
       }
     } catch (e) {
       deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan', 'خطأ: ' + String((e && e.message) || e));
@@ -1055,6 +1080,7 @@ function getChanWin(ch, senderId, show) {
     chanWins.delete(key);
     // نافذة واتساب واحدة: لما تتقفل نرجّع نافذة البرنامج
     if (ch === 'whatsapp') {
+      try { if (w.webContents.debugger.isAttached()) w.webContents.debugger.detach(); } catch (e) { /* ignore */ }
       stopWaWatch();
       try { if (win && !win.isDestroyed()) { win.show(); win.focus(); } } catch (e) { /* ignore */ }
       try { if (win && !win.isDestroyed()) win.webContents.send('gateway:closed'); } catch (e) { /* ignore */ }
