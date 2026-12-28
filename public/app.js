@@ -295,7 +295,7 @@
     const own = isOwner(u);
     const lbl = tierLabelOf(t, u);
     const chip = $('chip-sub-type');
-    if (chip) { if (own) chip.innerHTML = 'المالك' + CROWN_SVG; else chip.textContent = lbl; }
+    if (chip) { if (own) chip.innerHTML = '<span class="pc-ico">' + PC_ICONS.crown + '</span><span class="pc-lbl">المالك</span>'; else chip.textContent = lbl; }
     const chipLbl = document.querySelector('#chip-sub .chip-label');
     if (chipLbl) { chipLbl.textContent = own ? '' : 'مشترك'; chipLbl.classList.toggle('hidden', own); }
     const chipWrap = $('chip-sub');
@@ -305,7 +305,7 @@
     const pchip = $('plan-chip');
     if (pchip) {
       const info = planChipOf(u);
-      pchip.innerHTML = esc(info.label) + (info.crown ? CROWN_SVG : '');
+      pchip.innerHTML = (info.ico && PC_ICONS[info.ico] ? '<span class="pc-ico">' + PC_ICONS[info.ico] + '</span>' : '') + '<span class="pc-lbl">' + esc(info.label) + '</span>';
       pchip.className = 'plan-chip ' + info.key;
       pchip.dataset.plan = info.planId || '';
       pchip.title = info.key === 'owner' ? 'حساب مالك — اضغط لعرض الباقات' : 'حالة الاشتراك — اضغط للترقية';
@@ -4066,16 +4066,22 @@
 
   /* ===== إشعارات الرسائل الجاية من القنوات المربوطة ===== */
 
+  const PC_ICONS = {
+    crown: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7.6l3.9 2.8L12 3.9l5.1 6.5L21 7.6l-1.9 10.1H4.9L3 7.6zm2.9 12h12.2v1.7H5.9v-1.7z"/></svg>',
+    gem: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10l4 5.5-9 11.5L3 9l4-5.5z"/><path d="M3 9h18M9.5 3.5 8 9l4 11.5L16 9l-1.5-5.5"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>',
+    leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4.5C10.5 4.5 4.5 9.6 4.5 16c0 1.9.9 3.5.9 3.5S8.4 11 20 4.5z"/><path d="M5.4 19.5C8 15 12 11.6 17 9.5"/></svg>',
+  };
   function planChipOf(u) {
-    if (!u) return { label: 'مجاني', key: 'free', planId: '' };
-    if (u.owner) return { label: 'المالك', key: 'owner', crown: true, planId: '' };
+    if (!u) return { label: 'مجاني', key: 'free', planId: '', ico: '' };
+    if (u.owner) return { label: 'المالك', key: 'owner', ico: 'crown', planId: '' };
     const t = String(u.tier || '').toLowerCase();
     const pid = String(u.planId || '');
-    if (u.unlimited || t === 'vip_plus' || pid === 'p5') return { label: 'VIP ++', key: 'vipplus', planId: pid };
-    if (t === 'vip') return { label: 'VIP', key: 'vip', planId: pid };
-    if (pid === 'p1') return { label: 'اشتراك اقتصادي', key: 'eco', planId: pid };
-    if (pid === 'p2' || pid === 'p3' || pid === 'p4') return { label: 'اشتراك ممتاز', key: 'premium', planId: pid };
-    return { label: 'مجاني', key: 'free', planId: pid };
+    if (u.unlimited || t === 'vip_plus' || pid === 'p5') return { label: 'VIP ++', key: 'vipplus', ico: 'gem', planId: pid };
+    if (t === 'vip') return { label: 'VIP', key: 'vip', ico: 'gem', planId: pid };
+    if (pid === 'p1') return { label: 'اقتصادي', key: 'eco', ico: 'leaf', planId: pid };
+    if (pid === 'p2' || pid === 'p3' || pid === 'p4') return { label: 'ممتاز', key: 'premium', ico: 'shield', planId: pid };
+    return { label: 'مجاني', key: 'free', planId: pid, ico: '' };
   }
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CH_LABEL = { facebook: 'فيسبوك ماسنجر', instagram: 'إنستجرام', whatsapp: 'واتساب' };
