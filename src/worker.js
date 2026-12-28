@@ -2522,9 +2522,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.35';
-const APP_RELEASED_AT = '2026-12-28T04:52:25Z';
-const LATEST_VERSION = 'v1.0.35';
+const APP_VERSION = '1.0.36';
+const APP_RELEASED_AT = '2026-12-28T05:46:06Z';
+const LATEST_VERSION = 'v1.0.36';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قراءة صفحاتك من جلسة البوابة، وإعادة فحص جلسات فيسبوك/انستجرام/واتساب عند الرجوع للبرنامج.' };
   try {
@@ -2536,8 +2536,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.35', apk: 'v1.0.0', portable: '1.0.35' };
+const FALLBACK_VERSION = { setup: '1.0.36', apk: 'v1.0.0', portable: '1.0.36' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.36.exe': 'setup',
   'Amir-Sender-Setup-1.0.35.exe': 'setup',
   'Amir-Sender-Setup-1.0.34.exe': 'setup',
   'Amir-Sender-Setup-1.0.33.exe': 'setup',
@@ -2844,8 +2845,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80760389,
-        sizeMB: Math.round(80760389 / 1048576),
+        size: 80760638,
+        sizeMB: Math.round(80760638 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2875,12 +2876,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: DXRjsOB3r105DKWNUeA4DWHJOZws+Kzhqptswrg7XVCsvuPCOpH9HRkq0dyYaFPAvhoFdtTj65eYUpinUDuYCA==',
-        '    size: 80760389',
-        '    blockMapSize: 86016',
+        '    sha512: K2fWKLhXpg+BARfBbp9AUAZEZDb9monjrRSrQHoaIPQQptOl3DQKCdLp/Itu1pAkawlV8kqG7WgFtyvXPNjSRQ==',
+        '    size: 80760638',
+        '    blockMapSize: 85927',
         'path: ' + fname,
-        'sha512: DXRjsOB3r105DKWNUeA4DWHJOZws+Kzhqptswrg7XVCsvuPCOpH9HRkq0dyYaFPAvhoFdtTj65eYUpinUDuYCA==',
-        "releaseDate: '2026-12-28T05:33:00.000Z'",
+        'sha512: K2fWKLhXpg+BARfBbp9AUAZEZDb9monjrRSrQHoaIPQQptOl3DQKCdLp/Itu1pAkawlV8kqG7WgFtyvXPNjSRQ==',
+        "releaseDate: '2026-12-28T05:46:06.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
