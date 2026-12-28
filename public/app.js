@@ -2590,16 +2590,62 @@
       });
       fileInput.addEventListener('change', () => { if (fileInput.files[0]) readPayFile(fileInput.files[0]); });
     }
+    function isImageFile(f) {
+      if (/^image\//.test(f.type || '')) return true;
+      return /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i.test(f.name || '');
+    }
+    function compressToLimit(f, maxBytes) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onerror = () => reject(new Error('read'));
+        fr.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            const scale = Math.min(1, 1600 / Math.max(w, h));
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+            const qs = [0.86, 0.72, 0.6, 0.48, 0.38, 0.3];
+            let i = 0;
+            const once = () => {
+              const c = document.createElement('canvas');
+              c.width = w; c.height = h;
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              const out = c.toDataURL('image/jpeg', qs[Math.min(i, qs.length - 1)]);
+              if (out.length <= maxBytes || i >= 11) { resolve(out); return; }
+              i++;
+              if (i % qs.length === 0) { w = Math.max(320, Math.round(w * 0.78)); h = Math.max(320, Math.round(h * 0.78)); }
+              once();
+            };
+            try { once(); } catch (e) { reject(e); }
+          };
+          img.onerror = () => reject(new Error('decode'));
+          img.src = String(fr.result || '');
+        };
+        fr.readAsDataURL(f);
+      });
+    }
     function readPayFile(f) {
-      if (!f.type.startsWith('image/')) { $('pay-status').textContent = 'الملف لازم يكون صورة'; return; }
-      const r = new FileReader();
-      r.onload = () => {
-        state.payFile = r.result;
-        $('pay-preview').innerHTML = '<img src="' + r.result + '" style="max-width:100%;border-radius:10px">';
+      if (!isImageFile(f)) { $('pay-status').textContent = 'الملف لازم يكون صورة'; return; }
+      $('pay-status').textContent = 'بنجهّز الصورة…';
+      compressToLimit(f, 620000).then((dataUrl) => {
+        state.payFile = dataUrl;
+        $('pay-preview').innerHTML = '<img src="' + dataUrl + '" style="max-width:100%;border-radius:10px">';
         $('pay-preview').classList.remove('hidden');
         $('pay-status').textContent = 'الصورة جاهزة — دوس «تأكيد الدفع»';
-      };
-      r.readAsDataURL(f);
+      }).catch(() => {
+        const r = new FileReader();
+        r.onload = () => {
+          state.payFile = r.result;
+          $('pay-preview').innerHTML = '<img src="' + r.result + '" style="max-width:100%;border-radius:10px">';
+          $('pay-preview').classList.remove('hidden');
+          $('pay-status').textContent = 'الصورة جاهزة — دوس «تأكيد الدفع»';
+        };
+        r.readAsDataURL(f);
+      });
     }
     const ps = $('pay-send');
     if (ps) ps.addEventListener('click', async () => {

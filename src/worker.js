@@ -1941,7 +1941,7 @@ async function handleApi(request, env, url) {
       `INSERT INTO receipts (id, user_id, username, package_id, package_label, count, price, image, status, created_at, method, payer, txn_ref)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
     )
-      .bind(id, user.id, user.username, pkg.id, (pkg.label || pkg.count + ' رسالة') + (useDiscount ? ' (خصم ٥٠٪)' : ''), pkg.count, finalPrice, image, new Date().toISOString(), method, payer, txnRef)
+      .bind(id, user.id, user.username, pkg.id, (pkg.label || pkg.count + ' رسالة') + (useDiscount ? ' (خصم ' + disc.percent + '٪)' : ''), pkg.count, finalPrice, image, new Date().toISOString(), method, payer, txnRef)
       .run();
     if (useDiscount) {
       await recordDiscountUses(env, user);
