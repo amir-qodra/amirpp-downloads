@@ -253,16 +253,17 @@
     box.innerHTML = '<div class="tiny muted">بجيب الباقات…</div>';
     m.classList.remove('hidden');
     let plans = [];
-    try { const r = await api('/plans'); plans = (r && (r.plans || r)) || []; } catch (e) { plans = []; }
+    try { const r = await api('/plans'); plans = (r && (r.plans || r.packages)) || []; } catch (e) { plans = []; }
     if (!Array.isArray(plans) || !plans.length) { box.innerHTML = '<div class="tiny muted">مش قادر أجيب الباقات دلوقتي.</div>'; return; }
+    const planName = (p) => String(p.label || p.name || p.title || 'باقة');
     box.innerHTML = '';
     plans.forEach((p) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pp-item';
-      const price = p.price != null ? (p.price + ' ج.م') : '';
-      const days = p.days ? (p.days + ' يوم') : '';
-      b.innerHTML = '<span class="pp-ph">★</span><span><b>' + String(p.name || p.title || 'باقة') + '</b><small>' + [price, days].filter(Boolean).join(' · ') + '</small></span>';
+      const price = (p.discountPrice || p.price) != null ? (Number(p.discountPrice || p.price).toLocaleString('en-US') + ' ج.م') : '';
+      const days = p.days ? (p.days + ' يوم') : (Number(p.count) === 0 ? 'سنة' : '');
+      b.innerHTML = '<span class="pp-ph">★</span><span><b>' + esc(planName(p)) + '</b><small>' + [price, days].filter(Boolean).join(' · ') + '</small></span>';
       b.addEventListener('click', () => {
         const cur = planChipOf(state.user || {});
         const curId = String(cur.planId || '');
@@ -276,7 +277,7 @@
         box.innerHTML = '';
         const head = document.createElement('div');
         head.innerHTML = '<div class="tiny muted" style="margin-bottom:6px">ترقية الاشتراك</div>' +
-          '<div style="font-weight:900;font-size:15px;color:#0f172a;margin-bottom:6px">من ' + esc(cur.label) + ' إلى ' + esc(String(p.name || p.title || p.id)) + '</div>' +
+          '<div style="font-weight:900;font-size:15px;color:#0f172a;margin-bottom:6px">من ' + esc(cur.label) + ' إلى ' + esc(planName(p)) + '</div>' +
           '<div class="tiny" style="color:#334155;line-height:1.9">السعر الجديد: <b>' + newPrice.toLocaleString('en-US') + ' ج.م</b>' +
           (curPrice && diff > 0 ? ('<br>الفرق اللي هتدفعه: <b style="color:#b45309">' + diff.toLocaleString('en-US') + ' ج.م</b>') : '') + '</div>';
         box.appendChild(head);
@@ -286,6 +287,7 @@
         go.textContent = 'افتح الدفع';
         go.onclick = () => {
           m.classList.add('hidden');
+          if (typeof window.__openPay === 'function') { window.__openPay(p.id); return; }
           const sel = $('pay-package');
           if (sel) { sel.value = p.id; try { sel.dispatchEvent(new Event('change')); } catch (e) { /* ignore */ } }
           const pm = $('modal-pay');
@@ -2510,24 +2512,70 @@
     const rpSend = $('btn-receipt-send');
     if (rpSend) rpSend.addEventListener('click', submitPurchase);
 
-    // مودال رفع صورة التحويل
-    const openPay = () => {
-      const sel = $('pay-package');
-      sel.innerHTML = '';
-      (state.shop && state.shop.packages ? state.shop.packages : []).forEach((p) => {
-        const o = document.createElement('option');
-        o.value = p.id;
-        o.textContent = (p.unlimited ? 'لا نهائي — سنة' : Number(p.count).toLocaleString('en-US') + ' رسالة') + ' — ' + Number(p.discountPrice || p.price).toLocaleString('en-US') + ' ج.م';
-        if (p.id === state.receiptPackage) o.selected = true;
-        sel.appendChild(o);
+    // مودال تأكيد الدفع
+    const setPayMethod = (m) => {
+      state.payMethod = m === 'vodafone' ? 'vodafone' : 'instapay';
+      ['instapay', 'vodafone'].forEach((k) => {
+        const b = $('pay-m-' + k);
+        if (b) b.classList.toggle('picked', state.payMethod === k);
       });
+      const shop = state.shop || {};
+      const box = $('pay-details');
+      const link = $('pay-open-link');
+      if (!box) return;
+      if (state.payMethod === 'instapay') {
+        const parts = [];
+        if (shop.instapay) parts.push('الرقم: <b dir="ltr">' + esc(shop.instapay) + '</b>');
+        if (shop.instapayHandle) parts.push('العنوان: <b dir="ltr">' + esc(shop.instapayHandle) + '</b>');
+        box.innerHTML = parts.length
+          ? ('حوّل على: ' + parts.join(' · ') + '<br><span class="tiny muted">إنستا باي — التأكيد خلال ساعة</span>')
+          : '<span class="tiny">رقم إنستا باي لسه مش متظبط — كلم المطور AMIR++</span>';
+        if (link) {
+          if (shop.instapayLink) { link.href = shop.instapayLink; link.classList.remove('hidden'); }
+          else link.classList.add('hidden');
+        }
+      } else {
+        box.innerHTML = shop.vodafone
+          ? ('حوّل على رقم فودافون كاش: <b dir="ltr">' + esc(shop.vodafone) + '</b><br><span class="tiny muted">فودافون كاش — التأكيد خلال ٢٤ ساعة</span>')
+          : '<span class="tiny">رقم فودافون كاش لسه مش متظبط — كلم المطور AMIR++</span>';
+        if (link) link.classList.add('hidden');
+      }
+    };
+    const openPay = async (pkgId) => {
+      const sel = $('pay-package');
+      if (sel) sel.innerHTML = '<option value="">بجيب الباقات…</option>';
+      let shop = state.shop || {};
+      let pkgs = shop.packages || [];
+      if (!pkgs.length) {
+        try { shop = await api('/shop'); state.shop = shop; pkgs = shop.packages || []; } catch (e) { /* ignore */ }
+      }
+      if (sel) {
+        sel.innerHTML = '';
+        pkgs.forEach((p) => {
+          const o = document.createElement('option');
+          o.value = p.id;
+          o.textContent = (Number(p.count) === 0 ? 'لا نهائي — سنة' : Number(p.count).toLocaleString('en-US') + ' رسالة') + ' — ' + Number(p.discountPrice || p.price).toLocaleString('en-US') + ' ج.م';
+          sel.appendChild(o);
+        });
+        if (pkgId && pkgs.some((p) => p.id === pkgId)) sel.value = pkgId;
+        else if (state.receiptPackage && pkgs.some((p) => p.id === state.receiptPackage)) sel.value = state.receiptPackage;
+        if (!pkgs.length) sel.innerHTML = '<option value="">مفيش باقات متاحة دلوقتي</option>';
+      }
       $('pay-status').textContent = '';
+      $('pay-preview').innerHTML = '';
       $('pay-preview').classList.add('hidden');
+      const payer = $('pay-payer'); if (payer) payer.value = '';
+      const txn = $('pay-txn'); if (txn) txn.value = '';
+      const send = $('pay-send'); if (send) { send.disabled = false; send.textContent = 'تأكيد الدفع'; }
       state.payFile = null;
+      setPayMethod(state.payMethod || 'instapay');
       $('modal-pay').classList.remove('hidden');
     };
-    const ip = $('btn-pay-instapay'); if (ip) ip.addEventListener('click', openPay);
-    const vp = $('btn-pay-vodafone'); if (vp) vp.addEventListener('click', openPay);
+    window.__openPay = openPay;
+    ['instapay', 'vodafone'].forEach((k) => {
+      const b = $('pay-m-' + k);
+      if (b) b.addEventListener('click', () => setPayMethod(k));
+    });
     const pc = $('pay-close'); if (pc) pc.addEventListener('click', () => $('modal-pay').classList.add('hidden'));
     const drop = $('pay-drop');
     const fileInput = $('pay-file');
@@ -2549,23 +2597,35 @@
         state.payFile = r.result;
         $('pay-preview').innerHTML = '<img src="' + r.result + '" style="max-width:100%;border-radius:10px">';
         $('pay-preview').classList.remove('hidden');
-        $('pay-status').textContent = 'الصورة جاهزة — دوس إرسال الطلب';
+        $('pay-status').textContent = 'الصورة جاهزة — دوس «تأكيد الدفع»';
       };
       r.readAsDataURL(f);
     }
     const ps = $('pay-send');
     if (ps) ps.addEventListener('click', async () => {
-      if (!state.payFile) { $('pay-status').textContent = 'ارفع صورة التحويل الأول'; return; }
+      const status = $('pay-status');
+      const pkgId = $('pay-package') ? $('pay-package').value : '';
+      const payer = ($('pay-payer') ? $('pay-payer').value : '').trim();
+      const txnRef = ($('pay-txn') ? $('pay-txn').value : '').trim();
+      if (!pkgId) { status.textContent = 'اختار الباقة الأول'; return; }
+      if (!state.payFile) { status.textContent = 'ارفع صورة التحويل الأول'; return; }
+      if (payer.length < 5) { status.textContent = 'اكتب الرقم أو حساب إنستا باي اللي حوّلت منه'; return; }
+      if (txnRef.length < 3) { status.textContent = 'اكتب رقم العملية اللي في رسالة التحويل'; return; }
       ps.disabled = true;
+      status.textContent = 'بنسجل الطلب…';
       try {
-        const res = await api('/purchase', { method: 'POST', body: { packageId: $('pay-package').value, image: state.payFile } });
-        $('pay-status').textContent = 'الطلب قيد المراجعة — هيتراجع ويتأكد، والرصيد هيتحمل أول ما يتوافق عليه.';
+        const res = await api('/purchase', { method: 'POST', body: { packageId: pkgId, image: state.payFile, method: state.payMethod || 'instapay', payer, txnRef } });
+        status.textContent = 'تم استلام طلبك — المبلغ ' + Number(res.price || 0).toLocaleString('en-US') + ' ج.م. الطلب قيد المراجعة، والاشتراك هيتفعل والرصيد هيتحمل أول ما التحويل يتأكد.';
+        $('pay-preview').innerHTML = '';
         $('pay-preview').classList.add('hidden');
         state.payFile = null;
         state.receiptPackage = null;
-        toast('الطلب اتبعت', 'ok');
-      } catch (e) { $('pay-status').textContent = e.message; }
-      ps.disabled = false;
+        ps.textContent = 'الطلب اتسجل ✓';
+        toast('الطلب اتبعت — قيد المراجعة', 'ok');
+      } catch (e) {
+        status.textContent = e.message;
+        ps.disabled = false;
+      }
     });
 
     // admin

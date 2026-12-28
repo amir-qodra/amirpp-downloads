@@ -1,0 +1,8 @@
+ALTER TABLE users ADD COLUMN page_ref TEXT;
+ALTER TABLE users ADD COLUMN blocked_reason TEXT;
+CREATE TABLE IF NOT EXISTS page_links (
+  page_ref TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS page_link_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, page_ref TEXT NOT NULL, user_id TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL
+);

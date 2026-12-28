@@ -1,0 +1,6 @@
+ALTER TABLE users ADD COLUMN full_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN phone TEXT;
+ALTER TABLE users ADD COLUMN channel TEXT NOT NULL DEFAULT 'facebook';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users (phone) WHERE phone IS NOT NULL AND phone <> '';
+ALTER TABLE campaigns ADD COLUMN channel TEXT NOT NULL DEFAULT 'facebook';
+ALTER TABLE receipts ADD COLUMN channel TEXT NOT NULL DEFAULT 'facebook';

@@ -1,0 +1,8 @@
+ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, username TEXT, action TEXT NOT NULL,
+  detail TEXT, ip TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, window_start TEXT NOT NULL, locked_until TEXT
+);

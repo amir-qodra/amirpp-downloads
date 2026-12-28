@@ -1,0 +1,3 @@
+ALTER TABLE notes ADD COLUMN msg_count INTEGER;
+ALTER TABLE notes ADD COLUMN conv_id TEXT;
+ALTER TABLE notes ADD COLUMN scraped_at TEXT;

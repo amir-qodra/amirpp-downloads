@@ -2,7 +2,7 @@
   var state = { loggedIn:false, packages:[], pkg:null, method:'instapay', image:'', receiptId:null, deadline:null, timer:null };
   function el(id){return document.getElementById(id)}
   function money(n){return Number(n).toLocaleString('en-US')}
-  function show(id, cls, text){ var m=el('msg'); m.innerHTML = text ? '<div class="'+cls+'">'+text+'</div>' : ''; }
+  function show(cls, text){ var m=el('msg'); if(!m) return; m.innerHTML = text ? '<div class="'+cls+'">'+text+'</div>' : ''; }
   function periodText(p){ return (p && p.period === 'year') ? 'سنوي' : 'شهري'; }
   var WINDOW_MS = { instapay: 60*60*1000, vodafone: 24*60*60*1000 };
   var WINDOW_TXT = { instapay: 'ساعة واحدة', vodafone: '٢٤ ساعة' };
@@ -19,7 +19,10 @@
     var unlimited = Number(p.count) <= 0;
     el('sum-title').textContent = unlimited ? '∞ لا نهائي' : money(p.count) + ' رسالة';
     el('sum-per').textContent = unlimited ? 'كل القنوات — اشتراك سنوي' : 'اشتراك شهري · يتجدد بنفسك بعد الشهر';
-    el('sum-price').textContent = money(p.price) + ' ج.م';
+    var eff = (p.discountPrice != null) ? Number(p.discountPrice) : Number(p.price);
+    el('sum-price').innerHTML = (p.discountPrice != null
+      ? '<s style="color:#94a3b8;font-weight:600;font-size:15px">' + money(p.price) + ' ج.م</s> '
+      : '') + money(eff) + ' ج.م';
   }
 
   function renderStatus(){
@@ -108,8 +111,14 @@
   }).then(function(s){
     state.packages = (s && s.packages) || [];
     var ip = s || {};
-    el('ip-handle').textContent = ip.instapay || '—';
+    el('ip-handle').textContent = ip.instapay || ip.instapayHandle || '—';
     el('vf-handle').textContent = ip.vodafone || '—';
+    var vfCard = el('vf-card');
+    if (vfCard && !ip.vodafone) {
+      vfCard.style.display = 'none';
+      var vfNote = el('vf-note');
+      if (vfNote) vfNote.textContent = 'فودافون كاش مش متاح دلوقتي — استخدم إنستا باي أو كلم المطور AMIR++.';
+    }
     if (ip.instapayLink) { var b = el('ip-btn'); b.href = ip.instapayLink; b.style.display = 'inline-flex'; }
     var parts = [];
     if (ip.instapay) parts.push('رقم: ' + ip.instapay);

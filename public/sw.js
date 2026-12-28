@@ -1,5 +1,5 @@
 // Amir++ Sender Campaigns — service worker (تثبيت PWA + العمل بدون نت للواجهة فقط)
-const CACHE = 'amirpp-v94';
+const CACHE = 'amirpp-v95';
 const ASSETS = ['/', '/app.js?v=5', '/styles.css?v=5', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

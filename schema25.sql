@@ -1,0 +1,2 @@
+ALTER TABLE users ADD COLUMN wa_daily_limit INTEGER;
+ALTER TABLE users ADD COLUMN wa_campaigns_done INTEGER NOT NULL DEFAULT 0;

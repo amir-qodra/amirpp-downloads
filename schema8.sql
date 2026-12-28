@@ -1,0 +1,3 @@
+ALTER TABLE users ADD COLUMN balance_expiry TEXT;
+ALTER TABLE users ADD COLUMN unlimited INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN unlimited_expiry TEXT;

@@ -1,0 +1,3 @@
+ALTER TABLE receipts ADD COLUMN method TEXT;
+ALTER TABLE receipts ADD COLUMN payer TEXT;
+ALTER TABLE receipts ADD COLUMN txn_ref TEXT;

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push((e.message||"")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){window.__errs.push("rej:"+((e.reason&&e.reason.message)||e.reason))});</script>
-<link rel="stylesheet" href="styles.css?v=238ec1d11a">
+<link rel="stylesheet" href="styles.css?v=d2fca42580">
 </head>
 <body>
 <div id="boot-splash" style="position:fixed;inset:0;z-index:99999;background:#0b1220;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">
@@ -1032,18 +1032,33 @@
   </div>
 </div>
 <div class="modal-backdrop hidden" id="modal-pay">
-  <div class="modal">
-    <div class="modal-head"><h3>ارفع صورة التحويل</h3></div>
+  <div class="modal app-choice pay-modal">
+    <h3 class="ac-title">تأكيد الدفع</h3>
+    <p class="ac-sub">اختار الباقة، حوّل المبلغ على البيانات اللي تحت، وارفع صورة التحويل — الاشتراك هيتفعل أول ما التحويل يتأكد.</p>
     <label class="field">الباقة
       <select id="pay-package"></select>
     </label>
+    <div class="pay-methods">
+      <button type="button" class="btn ghost small pay-method picked" id="pay-m-instapay">إنستا باي</button>
+      <button type="button" class="btn ghost small pay-method" id="pay-m-vodafone">فودافون كاش</button>
+    </div>
+    <div id="pay-details" class="pay-details tiny">بجيب بيانات الدفع…</div>
+    <a class="btn primary small hidden" id="pay-open-link" href="#" target="_blank" rel="noopener">افتح صفحة الدفع</a>
+    <div class="grid-2" style="margin-top:10px">
+      <label class="field">الرقم / الحساب اللي حوّلت منه
+        <input id="pay-payer" inputmode="tel" dir="ltr" placeholder="01012345678 أو حساب إنستا باي">
+      </label>
+      <label class="field">رقم العملية (من رسالة التحويل)
+        <input id="pay-txn" dir="ltr" placeholder="مثال: 456123789">
+      </label>
+    </div>
     <div id="pay-drop" class="pay-drop">اسحب صورة التحويل هنا أو <b>اختار من الجهاز</b>
       <input type="file" id="pay-file" accept="image/*" hidden>
     </div>
     <div id="pay-preview" class="media-preview hidden"></div>
     <div id="pay-status" class="tiny muted"></div>
     <div class="modal-actions">
-      <button class="btn primary" id="pay-send">إرسال الطلب</button>
+      <button class="btn primary" id="pay-send">تأكيد الدفع</button>
       <button class="btn ghost" id="pay-close">إغلاق</button>
     </div>
   </div>
@@ -1151,6 +1166,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="engine.js"></script>
-<script src="app.js?v=fd150f83d1"></script>
+<script src="app.js?v=d786bcaf20"></script>
 </body>
 </html>

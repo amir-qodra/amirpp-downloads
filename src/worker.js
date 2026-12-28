@@ -618,9 +618,10 @@ async function handleApi(request, env, url) {
 
   if (path === '/api/public-shop' && method === 'GET') {
     const settings = await getSettings(env);
-    const active = false;
+    const disc0 = discountState(settings);
+    const active = disc0.active;
     return json({
-      packages: (settings.packages || []).map((p) => ({ ...p, discountPrice: null })),
+      packages: (settings.packages || []).map((p) => ({ ...p, discountPrice: disc0.active ? finalPriceOf(p, disc0) : null })),
       instapay: settings.instapay || '',
       instapayLink: settings.instapayLink || '',
       instapayHandle: settings.instapayHandle || '',
@@ -1889,10 +1890,11 @@ async function handleApi(request, env, url) {
   if (path === '/api/shop' && method === 'GET') {
     const settings = await getSettings(env);
     const elig = await discountEligible(env, user);
-    const active = false;
+    const discS = discountState(settings);
+    const active = discS.active;
     const packages = (settings.packages || []).map((p) => ({
       ...p,
-      discountPrice: null,
+      discountPrice: discS.active ? finalPriceOf(p, discS) : null,
     }));
     return json({
       packages,
@@ -2494,11 +2496,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.31';
-const APP_RELEASED_AT = '2026-12-28T03:44:00Z';
-const LATEST_VERSION = 'v1.0.31';
+const APP_VERSION = '1.0.33';
+const APP_RELEASED_AT = '2026-12-28T04:52:25Z';
+const LATEST_VERSION = 'v1.0.33';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': زر رجوع في البوابة، قراءة صفحاتك باسمها وصورتها، نافذة تحديث عند الفتح.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قراءة صفحاتك من جلسة البوابة، وإعادة فحص جلسات فيسبوك/انستجرام/واتساب عند الرجوع للبرنامج.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2508,8 +2510,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: 'v1.0.31', apk: 'v1.0.0', portable: 'v1.0.14' };
+const FALLBACK_VERSION = { setup: 'v1.0.33', apk: 'v1.0.0', portable: 'v1.0.33' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.33.exe': 'setup',
   'Amir-Sender-Setup-1.0.31.exe': 'setup',
   'Amir-Sender-Setup-1.0.30.exe': 'setup',
   'Amir-Sender-Setup-1.0.27.exe': 'setup',
@@ -2813,8 +2816,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80757297,
-        sizeMB: Math.round(80757297 / 1048576),
+        size: 80757619,
+        sizeMB: Math.round(80757619 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2844,12 +2847,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: 27CqvdP77mgFKlGb6BpN3XcfG+Aw9AuKz84tkzC0Q3QZZBQRluHYnyM/m1VXDzTZ9orXOKnJlFw7NNcmlTJojA==',
-        '    size: 80757297',
-        '    blockMapSize: 85924',
+        '    sha512: oToUVW72oWuj79nJipT0tcRXpcTBYnSGVsSUmvdlr1TAAQKwvUTSUoIlvnQsvMXKE2Y8kUhQHnw3AajK1heDFg==',
+        '    size: 80757619',
+        '    blockMapSize: 86012',
         'path: ' + fname,
-        'sha512: 27CqvdP77mgFKlGb6BpN3XcfG+Aw9AuKz84tkzC0Q3QZZBQRluHYnyM/m1VXDzTZ9orXOKnJlFw7NNcmlTJojA==',
-        "releaseDate: '2026-12-28T04:39:00.000Z'",
+        'sha512: oToUVW72oWuj79nJipT0tcRXpcTBYnSGVsSUmvdlr1TAAQKwvUTSUoIlvnQsvMXKE2Y8kUhQHnw3AajK1heDFg==',
+        "releaseDate: '2026-12-28T04:52:25.591Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
@@ -2897,7 +2900,7 @@ a{color:#5b9cff}</style></head><body><div class="wrap"><p style="margin:0 0 12px
     const assetRes = await env.ASSETS.fetch(request);
     const ctype = assetRes.headers.get('content-type') || '';
     // ملفات التطبيق الحساسة: ممنوع الكاش عشان أي متصفح يجيب النسخة الجديدة
-    const noStorePath = ['/app.js', '/sw.js', '/pub-plans.js', '/styles.css', '/manifest.json'].includes(url.pathname);
+    const noStorePath = ['/app.js', '/sw.js', '/pub-plans.js', '/pub-buy.js', '/pub-checkout.js', '/styles.css', '/manifest.json'].includes(url.pathname);
     if (noStorePath) {
       const body = await assetRes.arrayBuffer();
       const headers = new Headers(assetRes.headers);

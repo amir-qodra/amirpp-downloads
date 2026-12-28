@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN first_discount_used INTEGER NOT NULL DEFAULT 0;

@@ -1070,3 +1070,13 @@ body[data-tier="premium"]::before{
   background-repeat:no-repeat;
 }
 body[data-tier="eco"]::before,body[data-tier="free"]::before{box-shadow:none;background:none}
+
+/* مودال تأكيد الدفع */
+.pay-modal .ac-sub{margin-bottom:10px}
+.pay-methods{display:flex;gap:8px;margin:6px 0 10px}
+.pay-method{flex:1;justify-content:center;border:1.5px solid var(--line);background:#fff;font-weight:800;color:#334155}
+.pay-method.picked{border-color:var(--blue);box-shadow:0 0 0 3px rgba(8,102,255,.14);color:#0b3d91;background:#eef4ff}
+.pay-details{background:#f6f8fc;border:1px solid var(--line);border-radius:12px;padding:10px 12px;line-height:1.9;color:#1e293b;margin-bottom:6px}
+.pay-details b{color:#0b3d91}
+#pay-open-link{display:inline-flex;margin:4px 0 2px}
+#pay-status{min-height:18px;margin-top:6px;font-weight:700;color:#0b3d91}
