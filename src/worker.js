@@ -2493,9 +2493,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.22';
-const APP_RELEASED_AT = '2026-12-28T03:25:00Z';
-const LATEST_VERSION = 'v1.0.22';
+const APP_VERSION = '1.0.23';
+const APP_RELEASED_AT = '2026-12-28T03:32:00Z';
+const LATEST_VERSION = 'v1.0.23';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': زر رجوع في البوابة، قراءة صفحاتك باسمها وصورتها، نافذة تحديث عند الفتح.' };
   try {
@@ -2507,8 +2507,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: 'v1.0.22', apk: 'v1.0.0', portable: 'v1.0.14' };
+const FALLBACK_VERSION = { setup: 'v1.0.23', apk: 'v1.0.0', portable: 'v1.0.14' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.23.exe': 'setup',
   'Amir-Sender-Setup-1.0.22.exe': 'setup',
   'Amir-Sender-Setup-1.0.21.exe': 'setup',
   'Amir-Sender-Setup-1.0.19.exe': 'setup',
@@ -2758,8 +2759,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80443880,
-        sizeMB: Math.round(80443880 / 1048576),
+        size: 80444792,
+        sizeMB: Math.round(80444792 / 1048576),
         stopsCampaigns: false,
         releasedAt: APP_RELEASED_AT,
       }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -2779,17 +2780,19 @@ export default {
       });
     }
     if (url.pathname === '/updates/latest.yml') {
+      const ver = String(LATEST_VERSION).replace(/^v/, '');
+      const fname = 'Amir-Sender-Setup-' + ver + '.exe';
       const yml = [
-        'version: ' + String(LATEST_VERSION).replace(/^v/, ''),
+        'version: ' + ver,
         'files:',
-        '  - url: Amir-Sender-Setup-%VER%.exe',
-        '    sha512: VCbpSgcg3cDNKy4srQKltX6iXnWWgoWfYNxc7SQhzstVTYfZ1WaLRpW2LokqqaqfU0J8QN5/goA+WFEt5z6GcA==',
-        '    size: 80443880',
-        'path: Amir-Sender-Setup-%VER%.exe',
-        'sha512: VCbpSgcg3cDNKy4srQKltX6iXnWWgoWfYNxc7SQhzstVTYfZ1WaLRpW2LokqqaqfU0J8QN5/goA+WFEt5z6GcA==',
-        "releaseDate: '2026-12-28T03:25:00.000Z'",
+        '  - url: ' + fname,
+        '    sha512: KSlIhzE7wxW1hRzI4sUvJkK1nkDtqVSMxQVWsWyL0ev2wKc8rXMMRiTY23SvRBVu0MwNiAazraRBXH+VpQgENg==',
+        '    size: 80444792',
+        'path: ' + fname,
+        'sha512: KSlIhzE7wxW1hRzI4sUvJkK1nkDtqVSMxQVWsWyL0ev2wKc8rXMMRiTY23SvRBVu0MwNiAazraRBXH+VpQgENg==',
+        "releaseDate: '2026-12-28T03:32:00.000Z'",
         '',
-      ].join('\n').replace(/%VER%/g, String(LATEST_VERSION).replace(/^v/, ''));
+      ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
     }
     if (url.pathname.startsWith('/updates/')) {

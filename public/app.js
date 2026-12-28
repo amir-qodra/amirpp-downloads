@@ -1850,6 +1850,7 @@
         const box = $('upd-info');
         if (!box) return;
         const mb = j.sizeMB || Math.round((j.size || 0) / 1048576);
+        updTotal = Number(j.size || 0) || 0;
         box.innerHTML = 'حجم التحديث: <b>' + mb + ' ميجا</b><br>' +
           (j.stopsCampaigns
             ? '<span style="color:#b91c1c;font-weight:800">تنبيه: التحديث ده هيوقف الحملات الشغالة — خلّصها الأول أو ابدأه بعد ما تخلص.</span>'
@@ -1872,11 +1873,12 @@
       window.amirppDesktop.onUpdateStatus((st) => {
         if (!st) return;
         if (st.phase === 'available') showUpdateModal(st);
-        else if (st.phase === 'download') setUpdateProgress(20, 'بينزّل النسخة الجديدة…');
-        else if (st.phase === 'extract') setUpdateProgress(60, 'بيفك الضغط…');
-        else if (st.phase === 'apply') setUpdateProgress(85, 'بيستبدل الملفات…');
-        else if (st.phase === 'restart') setUpdateProgress(100, 'البرنامج هيفتح تاني لوحده…');
-        else if (st.phase === 'error') setUpdateProgress(0, 'التحديث ماقدرش يكمل: ' + (st.error || ''));
+        else if (st.phase === 'download') { setUpdateStep('download'); setUpdateProgress(typeof st.pct === 'number' ? st.pct : 0, 'بينزّل النسخة الجديدة…'); }
+        else if (st.phase === 'verify') { setUpdateStep('verify'); setUpdateProgress(100, 'بيتحقق من الملف…'); }
+        else if (st.phase === 'extract') { setUpdateStep('install'); setUpdateProgress(60, 'بيفك الضغط…'); }
+        else if (st.phase === 'apply') { setUpdateStep('install'); setUpdateProgress(85, 'بيستبدل الملفات…'); }
+        else if (st.phase === 'restart') { setUpdateStep('restart'); setUpdateProgress(100, 'البرنامج هيفتح تاني لوحده…'); }
+        else if (st.phase === 'error') { setUpdateProgress(0, 'التحديث ماقدرش يكمل: ' + (st.error || '')); }
       });
     }
     if (window.amirppDesktop && window.amirppDesktop.onGatewayClosed) {
@@ -2977,16 +2979,60 @@
       ? 'التحديث ده إجباري — لازم تحدّث الأول قبل ما تستخدم البرنامج. بياناتك محفوظة على السيرفر.'
       : 'بياناتك (الحساب والرصيد والرسايل والإعدادات) مش هتتأثر — كلها محفوظة على السيرفر.';
     m.dataset.forced = forced ? '1' : '';
+    const pr = $('upd-progress');
+    if (pr) pr.classList.add('hidden');
+    const lv = $('upd-live');
+    if (lv) lv.textContent = '';
+    setUpdateStep('download');
     m.classList.remove('hidden');
+    if (!m.dataset.keys) {
+      m.dataset.keys = '1';
+      document.addEventListener('keydown', (ev) => {
+        const open = !$('modal-update').classList.contains('hidden');
+        if (!open) return;
+        if (ev.key === 'Escape') {
+          if ($('modal-update').dataset.forced === '1') { toast('التحديث إجباري — لازم تحدّث الأول', 'err'); return; }
+          $('modal-update').classList.add('hidden');
+        } else if (ev.key === 'Enter') {
+          const b = $('upd-now');
+          if (b && !b.disabled) b.click();
+        }
+      });
+    }
   }
 
-  function setUpdateProgress(pct, text) {
+  let updTotal = 0;
+  let updLast = { t: 0, pct: 0, speed: 0 };
+  function fmtMB(b) { return (b / 1048576).toFixed(1) + ' ميجا'; }
+  function setUpdateProgress(pct, text, meta) {
     const box = $('upd-progress');
     if (box) box.classList.remove('hidden');
+    const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
     const bar = $('upd-bar');
-    if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+    if (bar) bar.style.width = p + '%';
     const ph = $('upd-phase');
     if (ph) ph.textContent = text || '';
+    const now = Date.now();
+    if (updLast.t && p > updLast.pct && now > updLast.t) {
+      const dt = (now - updLast.t) / 1000;
+      const dBytes = (updTotal || 0) * (p - updLast.pct) / 100;
+      if (dt > 0.4 && dBytes > 0) updLast.speed = dBytes / dt;
+    }
+    updLast.t = now; updLast.pct = p;
+    const info = $('upd-live');
+    if (info) {
+      const done = updTotal ? Math.round(updTotal * p / 100) : 0;
+      const sp = updLast.speed ? (updLast.speed / 1048576).toFixed(1) + ' ميجا/ث' : '';
+      info.innerHTML = '<b>' + p + '%</b>' + (updTotal ? (' · ' + fmtMB(done) + ' من ' + fmtMB(updTotal)) : '') + (sp ? (' · ' + sp) : '');
+    }
+  }
+  function setUpdateStep(step) {
+    const order = ['download', 'verify', 'install', 'restart'];
+    const labels = { download: 'تنزيل', verify: 'تحقق', install: 'تثبيت', restart: 'إعادة تشغيل' };
+    const box = $('upd-steps');
+    if (!box) return;
+    const idx = order.indexOf(step);
+    box.innerHTML = order.map((k, i) => '<div class="upd-step' + (i <= idx ? ' on' : '') + '"><span class="dot"></span>' + labels[k] + '</div>').join('');
   }
 
   async function loadAnnounce() {

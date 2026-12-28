@@ -481,7 +481,15 @@ table.users td{white-space:nowrap}
 .ch-sum{margin-top:2px}
 @media(max-width:600px){.ch-card{padding:10px 12px}.ch-icon,.ch-icon svg{width:34px;height:34px}}
 
-.upd-card{max-width:430px;text-align:center;padding:26px 22px}
+.upd-card{max-width:440px;text-align:center;padding:26px 22px;background:#fff;color:#0f172a;position:relative;z-index:1}
+.upd-info-box{font-size:12.5px;line-height:1.9;color:#334155;background:#f4f7fb;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;text-align:right;margin-top:6px}
+.upd-info-box b{color:#0f172a}
+#modal-update{z-index:300;background:rgba(8,14,24,.72)}
+#modal-update .modal{box-shadow:0 34px 90px rgba(0,0,0,.45);border:1px solid #e5eaf1}
+.upd-step{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#475569;margin-top:4px;text-align:right}
+.upd-step .dot{width:9px;height:9px;border-radius:50%;background:#cbd5e1;flex:0 0 auto}
+.upd-step.on{color:#0f172a;font-weight:800}
+.upd-step.on .dot{background:#12b76a}
 #modal-update{align-items:center;justify-content:center}
 .upd-icon svg{width:62px;height:62px;display:block;margin:0 auto 12px}
 .upd-title{font-size:20px;font-weight:900;color:#0f172a;margin:0 0 6px}

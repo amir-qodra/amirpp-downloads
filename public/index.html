@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push((e.message||"")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){window.__errs.push("rej:"+((e.reason&&e.reason.message)||e.reason))});</script>
-<link rel="stylesheet" href="styles.css?v=0eb190f249">
+<link rel="stylesheet" href="styles.css?v=e0ade3fe14">
 </head>
 <body>
 <div id="boot-splash" style="position:fixed;inset:0;z-index:99999;background:#0b1220;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">
@@ -1050,8 +1050,7 @@
 </div>
 
 
-<div class="modal-backdrop hidden" id="modal-update"
-  <div id="upd-info" style="font-size:12.5px;line-height:1.8;margin:8px 0;color:#334155"></div>>
+<div class="modal-backdrop hidden" id="modal-update">
   <div class="modal upd-card">
     <div class="upd-icon">
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#12b76a"/><path d="M24 13v15m0 0l-6-6m6 6l6-6" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M14 33h20" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>
@@ -1062,7 +1061,10 @@
     <div class="upd-progress hidden" id="upd-progress">
       <div class="wa-bar"><span id="upd-bar"></span></div>
       <div class="tiny muted" id="upd-phase">بينزّل…</div>
+      <div class="tiny" id="upd-live" style="font-weight:800;color:#0f172a;margin-top:4px"></div>
+      <div id="upd-steps"></div>
     </div>
+    <div class="upd-info-box" id="upd-info"></div>
     <div class="upd-actions">
       <button class="btn primary" id="upd-now">حدّث دلوقتي</button>
       <button class="btn ghost" id="upd-later">تخطي</button>
@@ -1132,6 +1134,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="engine.js"></script>
-<script src="app.js?v=a32e9fb376"></script>
+<script src="app.js?v=4c9f8e9b37"></script>
 </body>
 </html>
