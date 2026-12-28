@@ -928,3 +928,33 @@ body.sb-collapsed{padding-right:52px}
 .upd-check.ok{background:linear-gradient(180deg,#3ddc84,#12b76a);color:#04240f;box-shadow:0 6px 16px rgba(18,183,106,.32)}
 .upd-check.new{background:linear-gradient(180deg,#ff5a5a,#e11d48);color:#fff;box-shadow:0 6px 16px rgba(225,29,72,.35)}
 @media(max-width:760px){.upd-check span{display:none}.upd-check{padding:9px 11px}}
+
+/* القائمة الجانبية: الطي = شريط أيقونات (مش اختفاء)، وزر الطي يفضل ظاهر دايمًا */
+.sidebar.collapsed{width:64px;padding:10px 8px}
+.sidebar.collapsed .sb-brand{flex-direction:column;gap:8px;justify-content:center}
+.sidebar.collapsed .sb-brand>div{display:none}
+.sidebar.collapsed .sb-logo{width:34px;height:34px;margin:0 auto}
+.sidebar.collapsed .sb-toggle{display:flex;align-items:center;justify-content:center;margin:0 auto;width:34px;height:34px;font-size:16px}
+.sidebar.collapsed .sb-body{display:block}
+.sidebar.collapsed .sb-head{display:none}
+.sidebar.collapsed .sb-group{margin-bottom:8px}
+.sidebar.collapsed .sb-item{justify-content:center;padding:10px 0}
+.sidebar.collapsed .sb-item>span:not(.si){display:none}
+.sidebar.collapsed .sb-badge{display:none}
+.sidebar.collapsed .sb-foot .plan-card{justify-content:center;padding:8px 0}
+.sidebar.collapsed .sb-foot .plan-card div{display:none}
+.sidebar.collapsed .sb-acct{margin-bottom:6px}
+body.sb-collapsed{padding-right:64px}
+.sb-toggle{display:flex;align-items:center;justify-content:center}
+@media(max-width:900px){
+  .sidebar{width:64px;padding:10px 8px}
+  .sidebar .sb-brand{flex-direction:column;gap:8px}
+  .sidebar .sb-brand>div{display:none}
+  .sidebar .sb-logo{width:34px;height:34px;margin:0 auto}
+  .sidebar .sb-toggle{display:flex;width:34px;height:34px;margin:0 auto}
+  .sidebar .sb-head{display:none}
+  .sidebar .sb-item{justify-content:center;padding:10px 0}
+  .sidebar .sb-item>span:not(.si){display:none}
+  body{padding-right:64px}
+  body.sb-collapsed{padding-right:64px}
+}

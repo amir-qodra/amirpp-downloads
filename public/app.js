@@ -229,7 +229,7 @@
         if (p.discountPrice) { pr.appendChild(el('span', 'pkg-old', Number(p.price).toLocaleString('en-US') + ' ج.م')); pr.appendChild(document.createTextNode(' ' + Number(p.discountPrice).toLocaleString('en-US') + ' ج.م')); }
         else pr.textContent = Number(p.price).toLocaleString('en-US') + ' ج.م';
         card.appendChild(pr);
-        card.addEventListener('click', () => { location.href = '/buy?pkg=' + encodeURIComponent(p.id); });
+        card.addEventListener('click', () => { openPlansModal(); });
         wrap.appendChild(card);
       });
       if (shop && shop.discount && shop.discount.blockedReason && !shop.discount.usedBefore) {
@@ -239,8 +239,39 @@
     } catch { /* ignore */ }
   };
   // صفحات البيع بقت بره البرنامج (صفحات عامة): /plans و /buy
-  const showShop = () => { location.href = '/buy'; };
-  const showPlans = () => { location.href = '/plans'; };
+  async function openPlansModal() {
+    const m = $('modal-plans');
+    const box = $('mp-list');
+    if (!m || !box) { location.href = '/buy'; return; }
+    const cancel = $('mp-cancel');
+    if (cancel) cancel.onclick = () => m.classList.add('hidden');
+    m.onclick = (ev) => { if (ev.target === m) m.classList.add('hidden'); };
+    box.innerHTML = '<div class="tiny muted">بجيب الباقات…</div>';
+    m.classList.remove('hidden');
+    let plans = [];
+    try { const r = await api('/plans'); plans = (r && (r.plans || r)) || []; } catch (e) { plans = []; }
+    if (!Array.isArray(plans) || !plans.length) { box.innerHTML = '<div class="tiny muted">مش قادر أجيب الباقات دلوقتي.</div>'; return; }
+    box.innerHTML = '';
+    plans.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pp-item';
+      const price = p.price != null ? (p.price + ' ج.م') : '';
+      const days = p.days ? (p.days + ' يوم') : '';
+      b.innerHTML = '<span class="pp-ph">★</span><span><b>' + String(p.name || p.title || 'باقة') + '</b><small>' + [price, days].filter(Boolean).join(' · ') + '</small></span>';
+      b.addEventListener('click', () => {
+        m.classList.add('hidden');
+        const sel = $('pay-package');
+        if (sel) { sel.value = p.id; }
+        const pm = $('modal-pay');
+        if (pm) pm.classList.remove('hidden');
+      });
+      box.appendChild(b);
+    });
+  }
+  window.__openPlans = openPlansModal;
+  const showShop = () => { openPlansModal(); };
+  const showPlans = () => { openPlansModal(); };
 
   function tierOf(u) {
     if (!u) return 'normal';
@@ -339,7 +370,7 @@
       if (expired) {
         planBanner.innerHTML = '<div style="font-weight:900;font-size:16px">بالرجاء التجديد لانتهاء باقتك</div>' +
           '<div style="font-size:12px;opacity:.85;margin-top:3px">اشتراكك انتهى يوم ' + dateStr(u.planExpiresAt) + ' — الرصيد المتبقي اتصفّر والرسايل المستنية اتلغت والحملات الشغالة اتوقفت.</div>' +
-          '<a href="/plans" style="display:inline-block;margin-top:8px;background:#dc2626;color:#fff;padding:7px 18px;border-radius:9px;text-decoration:none;font-weight:800">جدّد الآن</a>';
+          '<button type="button" onclick="document.querySelector(\'#modal-plans\')||0;window.__openPlans&&window.__openPlans()" style="display:inline-block;margin-top:8px;background:#dc2626;color:#fff;padding:7px 18px;border-radius:9px;border:0;cursor:pointer;font-weight:800">جدّد الآن</button>';
       }
       const renew = $('plan-renew');
       if (renew && u.planId) renew.href = '/buy?pkg=' + encodeURIComponent(u.planId);
@@ -379,7 +410,7 @@
       box.style.cssText = 'display:flex;align-items:center;gap:10px;justify-content:center;padding:9px 14px;margin:8px 12px;' +
         'border:1.5px solid ' + bd + ';background:' + bg + ';color:' + fg + ';border-radius:12px;font-weight:800;font-size:14px;z-index:60';
       box.innerHTML = '<span>⏳ ' + txt + ' على انتهاء باقتك</span>' +
-        '<a href="/plans" style="background:' + bd + ';color:#fff;padding:6px 14px;border-radius:9px;text-decoration:none;font-weight:800">جدّد / اختار باقة</a>';
+        '<button type="button" onclick="window.__openPlans&&window.__openPlans()" style="background:' + bd + ';color:#fff;padding:6px 14px;border-radius:9px;border:0;cursor:pointer;font-weight:800">جدّد / اختار باقة</button>';
     };
     paint();
     cdTimer = setInterval(paint, 60000);
@@ -873,7 +904,7 @@
         card.appendChild(pr);
         if (p.discountPrice) card.appendChild(el('div', 'tiny', 'أول شراء — خصم ٥٠٪'));
         card.style.cursor = 'pointer';
-        card.addEventListener('click', () => { location.href = '/buy?pkg=' + encodeURIComponent(p.id); });
+        card.addEventListener('click', () => { openPlansModal(); });
         wrap.appendChild(card);
       });
     } catch { /* ignore */ }
@@ -1707,7 +1738,7 @@
     const balBack = $('balance-back');
     if (balBack) balBack.addEventListener('click', () => { $('view-balance').classList.add('hidden'); showApp(); });
     const balBuy = $('balance-buy');
-    if (balBuy) balBuy.addEventListener('click', () => { location.href = '/buy'; });
+    if (balBuy) balBuy.addEventListener('click', () => { openPlansModal(); });
     const offBtn = $('offline-retry');
     if (offBtn) offBtn.addEventListener('click', async () => {
       const st = $('offline-status');
@@ -3236,12 +3267,18 @@
     sbBound = true;
     const collapsed = localStorage.getItem('mc_sb') === '1';
     if (collapsed) { sb.classList.add('collapsed'); document.body.classList.add('sb-collapsed'); }
-    const tg = $('sidebar-toggle');
-    if (tg) tg.addEventListener('click', () => {
+    const toggleSb = () => {
       const now = sb.classList.toggle('collapsed');
       document.body.classList.toggle('sb-collapsed', now);
-      localStorage.setItem('mc_sb', now ? '1' : '0');
-    });
+      try { localStorage.setItem('mc_sb', now ? '1' : '0'); } catch (e) { /* ignore */ }
+      const tgBtn = $('sidebar-toggle');
+      if (tgBtn) tgBtn.textContent = now ? '»' : '☰';
+    };
+    const tg = $('sidebar-toggle');
+    if (tg) tg.addEventListener('click', toggleSb);
+    const menuBtn = $('btn-menu');
+    if (menuBtn) menuBtn.addEventListener('click', toggleSb);
+    if (collapsed) { const tgBtn = $('sidebar-toggle'); if (tgBtn) tgBtn.textContent = '»'; }
     const isOwner = !!(state.user && (state.user.owner || state.user.role === 'admin'));
     const ownerGroup = $('sb-owner-group');
     if (ownerGroup) ownerGroup.classList.toggle('hidden', !isOwner);

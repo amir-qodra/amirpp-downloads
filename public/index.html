@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push((e.message||"")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){window.__errs.push("rej:"+((e.reason&&e.reason.message)||e.reason))});</script>
-<link rel="stylesheet" href="styles.css?v=69f55cdcf5">
+<link rel="stylesheet" href="styles.css?v=2237aa5886">
 </head>
 <body>
 <div id="boot-splash" style="position:fixed;inset:0;z-index:99999;background:#0b1220;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">
@@ -26,6 +26,17 @@
 <!-- ================= تسجيل الدخول ================= -->
 
 
+
+<div class="modal-backdrop hidden" id="modal-plans">
+  <div class="modal app-choice plans-modal">
+    <h3 class="ac-title">الباقات والدفع</h3>
+    <p class="ac-sub">اختار الباقة اللي تناسبك — الدفع جوّه البرنامج.</p>
+    <div id="mp-list" class="pp-list"><div class="tiny muted">بجيب الباقات…</div></div>
+    <div class="ac-actions">
+      <button class="btn ghost lg" id="mp-cancel" type="button">العودة</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-backdrop hidden" id="modal-page-pick">
   <div class="modal app-choice page-pick">
@@ -1138,6 +1149,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="engine.js"></script>
-<script src="app.js?v=f6084156e4"></script>
+<script src="app.js?v=9deab668c3"></script>
 </body>
 </html>

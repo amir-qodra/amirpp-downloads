@@ -77,13 +77,19 @@ const PAGES_SCRIPT = {
         seen[key] = 1;
         out.push({ id: id || '', name: n, picture: picture || '' });
       };
+      const cleanName = (t) => String(t || '').split('\\n').map((x) => x.trim()).filter((x) => x && !/^\d{8,}$/.test(x) && x.length > 1)[0] || '';
       for (const a of [...document.querySelectorAll('a[href]')]) {
         const href = a.getAttribute('href') || '';
-        if (!/pages|profile\\.php|asset_id/.test(href)) continue;
+        if (!/pages|profile\.php|asset_id/.test(href)) continue;
         const id = pick(href);
         const holder = a.closest('div[role="listitem"], div[role="row"], li, tr, div') || a;
         const img = a.querySelector('img') || holder.querySelector('img');
-        const name = (a.textContent || '').trim() || (a.getAttribute('aria-label') || '') || (img && img.getAttribute('alt')) || '';
+        let name = cleanName(a.textContent) || cleanName(a.getAttribute('aria-label')) || cleanName(img && img.getAttribute('alt'));
+        if (!name) {
+          const row = a.closest('tr, [role="row"], div[role="listitem"]') || holder;
+          name = cleanName(row && row.innerText);
+        }
+        if (!name && id) name = 'صفحة ' + id;
         push(id, name, (img && img.src) || '');
         if (out.length >= 40) break;
       }
