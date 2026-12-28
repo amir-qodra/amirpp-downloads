@@ -134,3 +134,40 @@
     start(a.getAttribute('href'), name);
   }, true);
 })();
+
+/* ---------- اللغة (عربي / English) ---------- */
+(function () {
+  function apply(lang) {
+    var ar = lang !== 'en';
+    document.documentElement.lang = ar ? 'ar' : 'en';
+    document.documentElement.dir = ar ? 'rtl' : 'ltr';
+    var nodes = document.querySelectorAll('[data-ar]');
+    for (var i = 0; i < nodes.length; i++) {
+      var v = nodes[i].getAttribute(ar ? 'data-ar' : 'data-en');
+      if (v) nodes[i].textContent = v;
+    }
+    var ba = document.getElementById('lang-ar'), be = document.getElementById('lang-en');
+    if (ba) ba.classList.toggle('on', ar);
+    if (be) be.classList.toggle('on', !ar);
+    try { localStorage.setItem('amirpp_dl_lang', ar ? 'ar' : 'en'); } catch (e) {}
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('#lang-ar, #lang-en') : null;
+    if (!b) return;
+    apply(b.id === 'lang-en' ? 'en' : 'ar');
+  });
+  var saved = 'ar';
+  try { saved = localStorage.getItem('amirpp_dl_lang') || 'ar'; } catch (e) { saved = 'ar'; }
+  if (saved === 'en') apply('en');
+})();
+
+/* ---------- فتح/قفل الخطوات ---------- */
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('.js-steps') : null;
+  if (!b) return;
+  var card = b.closest('.plat');
+  if (!card) return;
+  var st = card.querySelector('.psteps');
+  if (!st) return;
+  st.classList.toggle('hidden');
+});

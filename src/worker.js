@@ -2716,64 +2716,62 @@ async function handleDownload(env, url) {
     } catch { /* ignore */ }
     return Response.redirect(apk, 302);
   }
+  let szSetup = 0, szPortable = 0, szApk = 0;
+  try { const m = await env.DL.get(LATEST_VERSION + '/setup/manifest', 'json'); if (m && m.size) szSetup = m.size; } catch (e) { szSetup = 0; }
+  try { const m = await env.DL.get(LATEST_VERSION + '/portable/manifest', 'json'); if (m && m.size) szPortable = m.size; } catch (e) { szPortable = 0; }
+  try { szApk = parseInt(await env.DL.get('apk-size'), 10) || 0; } catch (e) { szApk = 0; }
+  if (!szApk) {
+    try {
+      const h = await fetch(DEFAULT_APK, { method: 'HEAD', redirect: 'follow' });
+      const cl = h.headers.get('content-length');
+      if (cl) { szApk = parseInt(cl, 10) || 0; if (szApk) await env.DL.put('apk-size', String(szApk)); }
+    } catch (e) { szApk = 0; }
+  }
+  const mbTxt = (b) => (b && b >= 1048576 ? (b / 1048576).toFixed(1) : '');
+  const withSize = (base, b, unit) => { const x = mbTxt(b); return x ? base + ' — ' + x + ' ' + unit : base; };
+  const winAr = withSize('تحميل النسخة المحمولة (ZIP)', szPortable, 'ميجا');
+  const winEn = withSize('Download portable (ZIP)', szPortable, 'MB');
+  const setAr = withSize('أو نزّل المثبّت (.exe)', szSetup, 'ميجا');
+  const setEn = withSize('Or get the installer (.exe)', szSetup, 'MB');
+  const apkAr = withSize('تحميل للأندرويد (APK)', szApk, 'ميجا');
+  const apkEn = withSize('Download for Android (APK)', szApk, 'MB');
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>AMIR-pp-sender</title>
-<style>body{font-family:system-ui,Tahoma,sans-serif;background:#0b1220;color:#e7ecf5;display:grid;place-items:center;min-height:100vh;margin:0}
-.card{background:#121a2b;border:1px solid #1d2939;border-radius:18px;padding:28px;max-width:460px;text-align:center}
-.logo{width:56px;height:56px;border-radius:14px;background:#0b1220;border:1px solid #1d2939;color:#31e07a;display:grid;place-items:center;font-weight:800;margin:0 auto 14px;font-family:monospace}
-a.btn{display:inline-block;margin-top:18px;background:linear-gradient(180deg,#1b74ff,#0866ff);color:#fff;text-decoration:none;padding:13px 26px;border-radius:12px;font-weight:700}
-p{color:#98a2b3;font-size:14px;line-height:1.7}
-.topbar{position:fixed;top:0;right:0;left:0;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(11,18,32,.92);border-bottom:1px solid #1d2939;backdrop-filter:blur(8px);z-index:10}
-.back{color:#e7ecf5;text-decoration:none;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
-.brandmini{color:#98a2b3;font-size:13px}
-@media(max-width:600px){.brandmini{display:none}}
-.demo{margin:14px auto 6px;max-width:520px}
-.demo .stage{position:relative;width:100%;aspect-ratio:16/10;background:#0b1220;border:1px solid #1d2939;border-radius:14px;overflow:hidden}
-.demo .sc{position:absolute;inset:0;opacity:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;padding:14px}
-.demo .sc1{animation:sc1 12s infinite}
-.demo .sc2{animation:sc2 12s infinite}
-.demo .sc3{animation:sc3 12s infinite}
-.demo .sc4{animation:sc4 12s infinite}
-@keyframes sc1{0%{opacity:0}2%{opacity:1}23%{opacity:1}27%{opacity:0}100%{opacity:0}}
-@keyframes sc2{0%{opacity:0}26%{opacity:0}30%{opacity:1}48%{opacity:1}52%{opacity:0}100%{opacity:0}}
-@keyframes sc3{0%{opacity:0}51%{opacity:0}55%{opacity:1}73%{opacity:1}77%{opacity:0}100%{opacity:0}}
-@keyframes sc4{0%{opacity:0}76%{opacity:0}80%{opacity:1}97%{opacity:1}100%{opacity:0}}
-.demo .win{width:78%;background:#121a2b;border:1px solid #24324a;border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45)}
-.demo .bar{display:flex;align-items:center;gap:6px;padding:7px 9px;background:#0e1727;border-bottom:1px solid #1d2939}
-.demo .dot{width:8px;height:8px;border-radius:50%;background:#3a4a63}
-.demo .url{flex:1;height:14px;border-radius:7px;background:#1b2740;margin-inline-start:6px}
-.demo .body{padding:14px 12px;display:flex;flex-direction:column;align-items:center;gap:9px}
-.demo .dl{background:linear-gradient(180deg,#12a150,#0b7a3e);color:#fff;font-weight:800;font-size:12.5px;padding:9px 18px;border-radius:9px}
-.demo .pbar{width:70%;height:7px;border-radius:5px;background:#1b2740;overflow:hidden}
-.demo .pbar i{display:block;height:100%;width:0;background:#31e07a;animation:fill 2.6s 0.4s infinite}
-@keyframes fill{0%{width:0}80%{width:100%}100%{width:100%}}
-.demo .tip{font-size:11px;color:#9fb0c9}
-.demo .bubble{width:74%;background:#1b2740;border:1px solid #2a3a55;border-radius:10px;padding:10px 11px;display:flex;gap:9px;align-items:flex-start}
-.demo .fname{font-size:11.5px;color:#e7ecf5;font-weight:700}
-.demo .warn{font-size:10.5px;color:#ffb84d;margin-top:3px}
-.demo .menu{margin-inline-start:auto;text-align:left}
-.demo .keep{display:inline-block;margin-top:4px;background:#0b7a3e;color:#fff;font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:6px;animation:pulse 2.4s infinite}
-@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
-.demo .smartscreen{width:76%;background:#1f2a3a;border:1px solid #33455f;border-radius:8px;padding:12px;text-align:center}
-.demo .ss-title{font-size:12.5px;color:#fff;font-weight:800}
-.demo .ss-sub{font-size:10.5px;color:#9fb0c9;margin-top:4px}
-.demo .ss-btn{display:inline-block;margin-top:8px;font-size:10.5px;padding:5px 11px;border-radius:6px;background:#2a3a55;color:#cfe0ff;font-weight:700}
-.demo .ss-run{background:#1b74ff;color:#fff;animation:pulse 2.4s infinite}
-.demo .loginbox{width:74%;background:#121a2b;border:1px solid #24324a;border-radius:10px;padding:12px;text-align:center}
-.demo .lg{width:34px;height:34px;border-radius:9px;background:#0b1220;border:1px solid #24324a;color:#31e07a;font-weight:900;display:grid;place-items:center;margin:0 auto 8px;font-size:13px}
-.demo .inp{height:12px;border-radius:6px;background:#1b2740;margin:6px auto;width:85%}
-.demo .inp.typing{animation:typing 3s infinite}
-@keyframes typing{0%{width:0;opacity:.4}70%{width:85%;opacity:1}100%{width:85%;opacity:1}}
-.demo .ok{color:#31e07a;font-size:11px;font-weight:800;margin-top:6px;opacity:0;animation:okshow 12s infinite}
-@keyframes okshow{0%,82%{opacity:0}86%,97%{opacity:1}100%{opacity:0}}
-.demo .cap{margin-top:9px;font-size:12.5px;color:#9fb0c9;min-height:18px;text-align:center;line-height:1.9}
-.demo .cap span{display:inline-block;margin:0 5px;background:#121a2b;border:1px solid #24324a;border-radius:7px;padding:3px 9px}
-.demo .cur{position:absolute;width:12px;height:12px;left:50%;top:50%;z-index:5;animation:curmove 12s infinite;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
-@keyframes curmove{0%{left:62%;top:66%}8%{left:50%;top:56%}22%{left:50%;top:56%}30%{left:80%;top:40%}40%{left:80%;top:52%}52%{left:46%;top:60%}62%{left:46%;top:60%}72%{left:58%;top:62%}82%{left:50%;top:70%}100%{left:50%;top:70%}}
-@media (prefers-reduced-motion: reduce){.demo .sc{animation:none;position:static;opacity:1}.demo .stage{aspect-ratio:auto}.demo .cur{display:none}}
-.steps{text-align:right;font-size:13.5px;color:#cfe0ff;line-height:2;padding-inline-start:20px;margin:12px 0 4px}
-.steps b{color:#fff}
-@media(max-width:600px){.card{padding:18px 14px;border-radius:14px}.card .btn{display:block;margin:10px auto 0;width:100%}.demo{margin-top:10px}.demo .stage{aspect-ratio:4/3}.cap span{font-size:11.5px;margin:2px}}
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,Tahoma,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#16233c 0%,#0b1220 55%,#080d16 100%);color:#e7ecf5;margin:0;min-height:100vh;padding-bottom:120px}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;position:sticky;top:0;background:rgba(8,13,22,.86);border-bottom:1px solid #1d2939;backdrop-filter:blur(10px);z-index:20}
+.back{color:#e7ecf5;text-decoration:none;font-weight:700;font-size:14px;background:#12a150;padding:8px 14px;border-radius:10px}
+.lang{display:flex;gap:6px}
+.lang button{background:#121a2b;border:1px solid #24324a;color:#9fb0c9;font-weight:800;font-size:12.5px;padding:7px 12px;border-radius:9px;cursor:pointer}
+.lang button.on{background:#1b74ff;border-color:#1b74ff;color:#fff}
+.wrap{max-width:720px;margin:0 auto;padding:26px 16px 10px}
+.hero{text-align:center;margin-bottom:22px}
+.logo{direction:ltr;width:62px;height:62px;border-radius:16px;background:#0b1220;border:1px solid #24324a;color:#31e07a;display:grid;place-items:center;font-weight:900;margin:0 auto 12px;font-family:ui-monospace,monospace;font-size:18px;box-shadow:0 10px 30px rgba(49,224,122,.14)}
+h1{font-size:24px;margin:0 0 6px}
+.sub{color:#9fb0c9;font-size:14px;margin:0 0 14px}
+.meta{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.pill{background:#121a2b;border:1px solid #24324a;color:#cfe0ff;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px}
+.plat{background:linear-gradient(180deg,#121a2b,#0f1726);border:1px solid #24324a;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 12px 34px rgba(0,0,0,.32)}
+.plat.off{opacity:.62}
+.phead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.pico{width:44px;height:44px;border-radius:12px;background:#0b1220;border:1px solid #24324a;display:grid;place-items:center;font-size:20px;flex:0 0 44px}
+.pmeta{flex:1;min-width:0}
+.pname{font-size:16px;font-weight:800;margin-bottom:3px}
+.pdesc{font-size:12.5px;color:#9fb0c9;line-height:1.6}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:800;font-size:15px;padding:15px 18px;border-radius:13px;border:0;cursor:pointer;width:100%;font-family:inherit}
+.btn.main{background:linear-gradient(180deg,#12a150,#0b7a3e);color:#fff;box-shadow:0 10px 26px rgba(18,161,80,.28)}
+.btn.blue{background:linear-gradient(180deg,#1b74ff,#0866ff);color:#fff;box-shadow:0 10px 26px rgba(27,116,255,.26)}
+.btn.ghost{background:#182338;color:#cfe0ff;border:1px solid #2c3d5a}
+.btn.off{background:#1a2233;color:#66748c;cursor:not-allowed;border:1px dashed #33455f}
+.alt{display:block;text-align:center;margin-top:9px;font-size:12.5px;color:#8fb4ff;text-decoration:none;font-weight:700}
+.ptoggle{margin-top:10px;width:100%;background:transparent;border:1px solid #2c3d5a;color:#cfe0ff;font-weight:700;font-size:12.5px;padding:9px;border-radius:10px;cursor:pointer;font-family:inherit}
+.psteps{margin-top:10px;background:#0d1524;border:1px solid #1d2939;border-radius:12px;padding:12px 14px}
+.psteps.hidden{display:none}
+.psteps ol{margin:0;padding-inline-start:20px;color:#cfe0ff;font-size:13px;line-height:2}
+.psteps b{color:#fff}
+.psteps p{margin:8px 0 0;color:#ffd166;font-size:12px;line-height:1.8}
+.note{margin:18px 0 6px;background:#121a2b;border:1px solid #24324a;border-inline-start:4px solid #31e07a;border-radius:12px;padding:13px 15px;font-size:13px;color:#cfe0ff;line-height:1.9}
 #dlprog{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;width:min(430px,calc(100% - 24px));background:#121a2b;border:1px solid #24324a;border-radius:14px;padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.55);z-index:50}
 #dlprog.hidden{display:none}
 #dlprog .dlp-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
@@ -2785,40 +2783,88 @@ p{color:#98a2b3;font-size:14px;line-height:1.7}
 #dlprog .dlp-note{font-size:11.5px;color:#ffd166;margin-top:6px;line-height:1.7}
 #dlprog .dlp-note.hidden{display:none}
 #dlprog .dlp-cancel{margin-inline-start:auto;background:#1f2a3a;border:1px solid #33455f;color:#cfe0ff;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:8px;cursor:pointer}
+@media(max-width:600px){h1{font-size:20px}.wrap{padding:18px 12px 10px}.plat{padding:13px;border-radius:15px}.btn{font-size:14px;padding:14px}}
 </style></head>
-<body><div class="topbar"><a class="back" href="/" style="background:#12a150;color:#fff;padding:7px 13px;border-radius:9px">← رجوع للبرنامج</a><a class="brandmini" href="/" style="color:#98a2b3;text-decoration:none">Amir++ Sender</a></div>
-<div class="card" style="margin-top:56px"><a href="/" title="رجوع للبرنامج" style="text-decoration:none"><div class="logo">A++</div></a><h2>Amir++ Sender — ويندوز</h2>
-<p>اختار الطريقة الأسهل لك:</p>
+<body>
+<div class="topbar">
+  <a class="back" href="/">← <span data-ar="رجوع للبرنامج" data-en="Back to app">رجوع للبرنامج</span></a>
+  <div class="lang"><button id="lang-ar" class="on" type="button">ع</button><button id="lang-en" type="button">EN</button></div>
+</div>
+<div class="wrap">
+  <div class="hero">
+    <div class="logo">A++</div>
+    <h1>Amir++ Sender</h1>
+    <p class="sub" data-ar="إرسال جماعي على ماسنجر وواتساب وانستجرام — من جهازك" data-en="Bulk sending for Messenger, WhatsApp and Instagram — from your own device">إرسال جماعي على ماسنجر وواتساب وانستجرام — من جهازك</p>
+    <div class="meta">
+      <span class="pill" data-ar="الإصدار ${APP_VERSION}" data-en="Version ${APP_VERSION}">الإصدار ${APP_VERSION}</span>
+      <span class="pill" data-ar="التحميل مباشر من سيرفرنا" data-en="Direct download from our server">التحميل مباشر من سيرفرنا</span>
+    </div>
+  </div>
 
-<div class="demo" id="howto"><div class="stage">
-<svg class="cur" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l16 9-7 1.5L9.5 21z" fill="#fff" stroke="#0b1220" stroke-width="1.4"/></svg>
-<div class="sc sc1"><div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url"></span></div><div class="body"><div class="dl">تحميل النسخة المحمولة (ZIP)</div><div class="pbar"><i></i></div><div class="tip">جاري التحميل…</div></div></div></div>
-<div class="sc sc2"><div class="bubble"><div><div class="fname">AmirPP-Campaigns-Portable.zip</div><div class="warn">isn’t commonly downloaded</div></div><div class="menu"><div class="dot" style="margin:0 0 3px auto"></div><div class="keep">Keep · احتفظ</div></div></div></div>
-<div class="sc sc3"><div class="smartscreen"><div class="ss-title">Windows protected your PC</div><div class="ss-sub">Microsoft Defender SmartScreen prevented an unrecognized app</div><div class="ss-btn">More info</div><div class="ss-btn ss-run">Run anyway</div></div></div>
-<div class="sc sc4"><div class="loginbox"><div class="lg">A++</div><div class="inp typing"></div><div class="inp"></div><div class="ok">✓ تم تسجيل الدخول</div></div></div>
+  <div class="plat" id="p-win">
+    <div class="phead"><div class="pico">🖥️</div><div class="pmeta">
+      <div class="pname" data-ar="ويندوز — الأسهل (ZIP)" data-en="Windows — easiest (ZIP)">ويندوز — الأسهل (ZIP)</div>
+      <div class="pdesc" data-ar="مش محتاج تثبيت: فك الضغط وشغّل البرنامج على طول." data-en="No installation: unzip and run it right away.">مش محتاج تثبيت: فك الضغط وشغّل البرنامج على طول.</div>
+    </div></div>
+    <a class="btn main" href="/dl/latest/Amir-Sender-Portable.zip" data-ar="${winAr}" data-en="${winEn}">${winAr}</a>
+    <a class="alt" href="/dl/latest/Amir-Sender-Setup.exe" data-ar="${setAr}" data-en="${setEn}">${setAr}</a>
+    <button class="ptoggle js-steps" type="button" data-ar="إزاي أفتحه؟ (خطوات)" data-en="How to open it (steps)">إزاي أفتحه؟ (خطوات)</button>
+    <div class="psteps hidden">
+      <ol>
+        <li data-ar="نزّل ملف الـ ZIP من الزرار الأخضر." data-en="Download the ZIP file with the green button.">نزّل ملف الـ ZIP من الزرار الأخضر.</li>
+        <li data-ar="كليك يمين على الملف ← «Extract All / استخراج الكل»." data-en="Right-click the file → Extract All.">كليك يمين على الملف ← «Extract All / استخراج الكل».</li>
+        <li data-ar="هتلاقي البرنامج جوه الفولدر على طول — دوس دبل كليك على AmirPP.exe." data-en="The app is directly inside that folder — double-click AmirPP.exe.">هتلاقي البرنامج جوه الفولدر على طول — دوس دبل كليك على AmirPP.exe.</li>
+        <li data-ar="سجّل دخول باسم المستخدم وكلمة السر بتاعتك." data-en="Sign in with your username and password.">سجّل دخول باسم المستخدم وكلمة السر بتاعتك.</li>
+      </ol>
+      <p data-ar="لو كروم قال «isn’t commonly downloaded»: اضغط السهم جمب اسم الملف ← Keep. ولو ويندوز عرض «Windows protected your PC»: More info ← Run anyway." data-en="If Chrome says “isn’t commonly downloaded”: click the arrow next to the file → Keep. If Windows shows “Windows protected your PC”: More info → Run anyway.">لو كروم قال «isn’t commonly downloaded»: اضغط السهم جمب اسم الملف ← Keep. ولو ويندوز عرض «Windows protected your PC»: More info ← Run anyway.</p>
+    </div>
+  </div>
+
+  <div class="plat" id="p-and">
+    <div class="phead"><div class="pico">🤖</div><div class="pmeta">
+      <div class="pname" data-ar="أندرويد (APK)" data-en="Android (APK)">أندرويد (APK)</div>
+      <div class="pdesc" data-ar="متابعة الحملات والردود من الموبايل." data-en="Follow your campaigns and replies from your phone.">متابعة الحملات والردود من الموبايل.</div>
+    </div></div>
+    <a class="btn blue" href="/dl/AmirPP-Remote.apk" data-ar="${apkAr}" data-en="${apkEn}">${apkAr}</a>
+    <button class="ptoggle js-steps" type="button" data-ar="إزاي أثبّته؟ (خطوات)" data-en="How to install it (steps)">إزاي أثبّته؟ (خطوات)</button>
+    <div class="psteps hidden">
+      <ol>
+        <li data-ar="نزّل ملف الـ APK." data-en="Download the APK.">نزّل ملف الـ APK.</li>
+        <li data-ar="لو المتصفح أو الجهاز سأل: اسمح بالتثبيت من مصدر غير معروف." data-en="If asked, allow installing from this source.">لو المتصفح أو الجهاز سأل: اسمح بالتثبيت من مصدر غير معروف.</li>
+        <li data-ar="افتح الملف ← تثبيت ← سجّل دخول بنفس الحساب." data-en="Open the file → Install → sign in with the same account.">افتح الملف ← تثبيت ← سجّل دخول بنفس الحساب.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="plat" id="p-ios">
+    <div class="phead"><div class="pico">🍏</div><div class="pmeta">
+      <div class="pname" data-ar="آيفون / آيباد" data-en="iPhone / iPad">آيفون / آيباد</div>
+      <div class="pdesc" data-ar="بيتثبّت من Safari على الشاشة الرئيسية — من غير App Store." data-en="Install it from Safari to your home screen — no App Store needed.">بيتثبّت من Safari على الشاشة الرئيسية — من غير App Store.</div>
+    </div></div>
+    <button class="btn ghost js-steps" type="button" data-ar="طريقة التثبيت (خطوات)" data-en="How to install (steps)">طريقة التثبيت (خطوات)</button>
+    <div class="psteps hidden">
+      <ol>
+        <li data-ar="افتح اللينك ده من متصفح Safari بالظبط — كروم مش هيعرف يثبّته." data-en="Open this link in Safari specifically — Chrome can’t install it.">افتح اللينك ده من متصفح Safari بالظبط — كروم مش هيعرف يثبّته.</li>
+        <li data-ar="دوس زرار المشاركة (المربع اللي فيه سهم لفوق)." data-en="Tap the Share button (square with an arrow).">دوس زرار المشاركة (المربع اللي فيه سهم لفوق).</li>
+        <li data-ar="اختار «إضافة إلى الشاشة الرئيسية» ← «إضافة»." data-en="Choose “Add to Home Screen” → “Add”.">اختار «إضافة إلى الشاشة الرئيسية» ← «إضافة».</li>
+        <li data-ar="افتح البرنامج من الأيقونة الجديدة." data-en="Open the app from the new icon.">افتح البرنامج من الأيقونة الجديدة.</li>
+      </ol>
+      <p data-ar="الإشعارات على الآيفون بتشتغل بعد التثبيت على الشاشة الرئيسية (iOS 16.4 أو أحدث)." data-en="Notifications on iPhone work after installing to the home screen (iOS 16.4+).">الإشعارات على الآيفون بتشتغل بعد التثبيت على الشاشة الرئيسية (iOS 16.4 أو أحدث).</p>
+    </div>
+  </div>
+
+  <div class="plat off" id="p-mac">
+    <div class="phead"><div class="pico">💻</div><div class="pmeta">
+      <div class="pname" data-ar="ماك (macOS)" data-en="Mac (macOS)">ماك (macOS)</div>
+      <div class="pdesc" data-ar="النسخة دي لسه بتتبني — هتظهر هنا أول ما تجهز." data-en="This build is still in progress — it will show up here when ready.">النسخة دي لسه بتتبني — هتظهر هنا أول ما تجهز.</div>
+    </div></div>
+    <button class="btn off" type="button" disabled data-ar="قريبًا" data-en="Coming soon">قريبًا</button>
+  </div>
+
+  <p class="note" data-ar="أول حملة لازم تتعمل من الكمبيوتر، وبعد كده تقدر تشغّل الحملات من الموبايل بشرط الكمبيوتر مفتوح." data-en="The first campaign must be created on the computer. After that you can run campaigns from your phone as long as the computer is on.">أول حملة لازم تتعمل من الكمبيوتر، وبعد كده تقدر تشغّل الحملات من الموبايل بشرط الكمبيوتر مفتوح.</p>
 </div>
-<div class="cap"><span>١) اضغط تحميل</span><span>٢) كروم: <bdi>Keep</bdi></span><span>٣) ويندوز: <bdi>More info</bdi> ثم <bdi>Run anyway</bdi></span><span>٤) البرنامج يفتح وتسجّل دخول</span></div>
-</div>
-<a class="btn" style="background:linear-gradient(180deg,#12a150,#0b7a3e);margin-top:6px" href="/dl/v1.0.14/Amir-Sender-Portable.zip">تحميل النسخة المحمولة (ZIP) — الأسهل</a>
-<div style="display:flex;align-items:center;gap:10px;justify-content:center;margin:6px 0 10px"><img src="/app-icon.png" alt="Amir++ Sender" width="44" height="44" style="border-radius:12px"><b style="font-size:16px">Amir++ Sender</b></div>
-<p style="font-weight:800;margin:0 0 10px">الإصدار الحالي: <span style="color:#16a34a">' + String(APP_VERSION) + '</span></p>
-<a class="btn" href="/dl/latest/Amir-Sender-Setup.exe">تحميل المثبّت (.exe) — تثبيت تلقائي</a>
-<ol class="steps"><li>نزّل ملف <b>ZIP</b> (الزرار الأخضر اللي فوق).</li><li>دوس عليه <b>كليك يمين</b> واختار <b>«Extract All / استخراج الكل»</b>.</li><li>البرنامج بيطلع <b>علطول</b> جوه الفولدر اللي اتعمله — دوس دبل كليك على <b>AmirPP.exe</b> (مفيش فولدر جوه فولدر).</li><li>سجّل دخول باسم المستخدم وكلمة السر بتاعتك — خلاص.</li></ol><a class="btn" style="background:#1f2a3a;border:1px solid #33455f;margin-top:10px" href="#howto">▶ شوف فيديو طريقة التحميل</a>
-<p style="margin-top:10px;font-size:13px;color:#e7ecf5"><b>لو كروم قال «isn't commonly downloaded»:</b> اضغط السهم اللي جمب اسم الملف في شريط التحميل → <b>Keep / احتفظ</b> (أو من ⋮ → Downloads → Keep dangerous file → Keep anyway).</p>
-<p style="font-size:13px;color:#e7ecf5"><b>ولو ويندوز عرض «Windows protected your PC»:</b> اضغط <b>More info</b> → <b>Run anyway</b>. التحذير ده بسبب إن الملف لسه مش موقّع رقميًا، مش فيروس.</p>
-<a class="btn" style="background:linear-gradient(180deg,#12a150,#0b7a3e)" href="/dl/AmirPP-Remote.apk">تحميل للأندرويد (.apk)</a>
-<p style="margin-top:18px;font-size:13px;color:#e7ecf5">آيفون / آيباد (من غير App Store):</p>
-<ol style="text-align:right;font-size:13px;color:#98a2b3;line-height:2;padding-inline-start:18px;margin:6px 0">
-<li>افتح اللينك من متصفح <b>Safari</b> بالظبط — كروم أو غيره مش هيعرف يثبّته.</li>
-<li>دوس زرار المشاركة (المربع اللي فيه سهم لأعلى) تحت الشاشة.</li>
-<li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b> ثم «إضافة».</li>
-<li>افتح البرنامج من الأيقونة الجديدة — هيفتح ملء الشاشة زي أي تطبيق.</li>
-</ol>
-<p style="font-size:12px">الإشعارات على الآيفون بتشتغل بعد التثبيت على الشاشة الرئيسية (iOS 16.4 أو أحدث)، وبعد ما تسمح بالإشعارات من جوه البرنامج.</p>
-<p style="margin-top:16px;font-size:12px">الإصدار 1.3.0 · Windows 10/11 (64-bit) · Android 7+</p>
-<p style="font-size:12px">لو ويندوز أو أندرويد قال «تطبيق غير معروف»: اسمح بالتثبيت (More info → Run anyway / Install anyway).</p></div>
-<div id="dlprog" class="hidden"><div class="dlp-top"><span class="dlp-pct">0%</span><span class="dlp-name"></span><button class="dlp-cancel" type="button">إلغاء</button></div><div class="dlp-bar"><i class="dlp-fill"></i></div><div class="dlp-meta"></div><div class="dlp-note hidden"></div></div>
-<script src="/pub-dl.js?v=1"></script>
+<div id="dlprog" class="hidden"><div class="dlp-top"><span class="dlp-pct">0%</span><span class="dlp-name"></span><button class="dlp-cancel" type="button" data-ar="إلغاء" data-en="Cancel">إلغاء</button></div><div class="dlp-bar"><i class="dlp-fill"></i></div><div class="dlp-meta"></div><div class="dlp-note hidden"></div></div>
+<script src="/pub-dl.js?v=3"></script>
 </body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
