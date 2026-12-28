@@ -2543,11 +2543,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.54';
+const APP_VERSION = '1.0.55';
 const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
-const LATEST_VERSION = 'v1.0.54';
+const LATEST_VERSION = 'v1.0.55';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': سحب واتساب بقى يقرا من الـ store (محاولات + أسماء متعددة) والنافذة مرسومة أثناء السحب، مع لوج بالعدد والمصدر.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قايمة صفحات فيسبوك بتتجمع من أكتر من مصدر (your_pages + Business Suite + المبدل) وبتتدمج بلا تكرار، مع لوج بعدد كل مصدر.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2557,8 +2557,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.54', apk: 'v1.0.0', portable: '1.0.54' };
+const FALLBACK_VERSION = { setup: '1.0.55', apk: 'v1.0.0', portable: '1.0.55' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.55.exe': 'setup',
   'Amir-Sender-Setup-1.0.54.exe': 'setup',
   'Amir-Sender-Setup-1.0.53.exe': 'setup',
   'Amir-Sender-Setup-1.0.52.exe': 'setup',

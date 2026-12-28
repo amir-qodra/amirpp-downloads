@@ -1308,13 +1308,16 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
   const script = chan.PAGES_SCRIPT[ch];
   if (!script) return { ok: false, reason: 'read_failed', error: 'قناة مش مدعومة' };
   // المصدر الأول: صفحة «الصفحات» بتاعة الحساب (فيها الاسم + الـ ID من لينك الصفحة)
-  const urls = [
-    'https://www.facebook.com/pages/?category=your_pages',
-    'https://business.facebook.com/latest/settings/pages',
-    'https://business.facebook.com/latest/pages',
+  // أكتر من مصدر — وكل مصدر بيتسجل بعدده، والدمج بيمنع التكرار
+  const sources = [
+    { name: 'your_pages', url: 'https://www.facebook.com/pages/?category=your_pages', wait: 7000 },
+    { name: 'business', url: 'https://business.facebook.com/latest/settings/pages', wait: 5000 },
+    { name: 'switcher', url: 'https://business.facebook.com/latest/home', wait: 5000 },
   ];
   let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
-  // نافذة مستقلة تمامًا لكل محاولة قراءة: مش بوابة واتساب ولا نافذة الفحص المشتركة
+  const merged = [];
+  const seen = {};
+  const counts = {};
   const mkScanWin = () => {
     const w = new BrowserWindow({
       show: false,
@@ -1337,35 +1340,45 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
       chan.sleep(ms).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
     ]);
   };
-  for (const u of urls) {
+  for (const src of sources) {
     let w = null;
     try {
       w = mkScanWin();
-      deskLog(ch, 'main', 'pages-step', 'نافذة مستقلة لقراءة الصفحات: ' + u);
-      await Promise.race([w.loadURL(u).catch(() => null), chan.sleep(15000)]);
-      await chan.sleep(7000);
-      let r = await safeExec(w.webContents, script, 20000);
+      await Promise.race([w.loadURL(src.url).catch(() => null), chan.sleep(12000)]);
+      await chan.sleep(src.wait);
+      let r = await safeExec(w.webContents, script, 15000);
       if (r && r.reason === 'destroyed') {
-        deskLog(ch, 'main', 'pages-step', 'النافذة اتقفلت — بنعيد المحاولة بنافذة جديدة');
         try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) { /* ignore */ }
         w = mkScanWin();
-        await Promise.race([w.loadURL(u).catch(() => null), chan.sleep(15000)]);
-        await chan.sleep(7000);
-        r = await safeExec(w.webContents, script, 20000);
+        await Promise.race([w.loadURL(src.url).catch(() => null), chan.sleep(12000)]);
+        await chan.sleep(src.wait);
+        r = await safeExec(w.webContents, script, 15000);
       }
-      const usable = !!(r && r.ok && Array.isArray(r.pages) && r.pages.some((p) => p && p.id));
-      if (usable) {
-        deskLog(ch, 'main', 'pages', 'لقينا ' + r.pages.length + ' صفحة من ' + u + (r.via ? ' (' + r.via + ')' : ''));
-        return r;
+      const list = (r && r.ok && Array.isArray(r.pages)) ? r.pages : [];
+      counts[src.name] = list.length;
+      for (const pg of list) {
+        const id = String((pg && pg.id) || '').trim();
+        const nm = String((pg && pg.name) || '').trim();
+        if (!nm) continue;
+        const key = id || ('name:' + nm);
+        if (seen[key]) continue;
+        seen[key] = 1;
+        merged.push({ id: id, name: nm, picture: String((pg && pg.picture) || ''), source: src.name });
       }
-      last = r || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
-      deskLog(ch, 'main', 'pages-fail', u + ' → ' + (last.reason || '؟') + ': ' + String(last.error || '').slice(0, 120));
+      if (!r || !r.ok) {
+        last = r || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
+        deskLog(ch, 'main', 'pages-fail', src.name + ' → ' + (last.reason || '؟') + ': ' + String(last.error || '').slice(0, 120));
+      }
     } catch (e) {
-      last = { ok: false, reason: 'read_failed', error: String((e && e.message) || e).slice(0, 160) };
-      deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + u + ': ' + last.error);
+      counts[src.name] = counts[src.name] || 0;
+      deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + src.name + ': ' + String((e && e.message) || e).slice(0, 140));
     } finally {
       try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) { /* ignore */ }
     }
+  }
+  deskLog(ch, 'main', 'pages-source', sources.map((x) => 'name=' + x.name + ' count=' + (counts[x.name] || 0)).join(' / ') + ' / merged=' + merged.length);
+  if (merged.length) {
+    return { ok: true, pages: merged, url: sources[0].url, via: 'merged', sources: sources.map((x) => ({ name: x.name, count: counts[x.name] || 0 })) };
   }
   return last;
 });

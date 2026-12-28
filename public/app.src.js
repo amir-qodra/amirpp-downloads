@@ -4001,10 +4001,10 @@
     let status = 'web';
     let livePages = [];
     let probeErr = '';
-    const T = 25000;
+    const T = 60000; // قراءة الصفحات بقت من أكتر من مصدر — بتاخد وقت أطول
 
     if (desk) {
-      box.innerHTML = '<div class="tiny muted">بقرا صفحاتك من جلسة فيسبوك… (لو الحساب مش داخل، هقولك)</div>';
+      box.innerHTML = '<div class="tiny muted">بقرا صفحاتك من كل المصادر… (المملوكة + اللي أنت مدير فيها — ممكن تاخد ٢٠ ثانية)</div>';
       let sc = null;
       if (typeof desk.pagesScan === 'function') {
         sc = await withTimeout(desk.pagesScan({ channel: 'facebook' }), T, { ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' });
