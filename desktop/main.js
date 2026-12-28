@@ -691,9 +691,37 @@ function chanExec(w, code) {
   return w.webContents.executeJavaScript(code, true).catch(() => null);
 }
 
+// كشف الجلسة من الكوكيز: أدق من فحص الـDOM، وبيشتغل قبل ما الصفحة تخلص تحميل
+const SESSION_COOKIE_RE = {
+  whatsapp: /^(wa_web_|WABrowserId|WAWebSite|wa_biz|wajs)/i,
+  facebook: /^(c_user|xs|datr)$/i,
+  instagram: /^(sessionid|ds_user_id|csrftoken)$/i,
+};
+async function sessionState(ch, senderId) {
+  const part = 'persist:' + ch + '-' + (senderId || 'main');
+  let cookies = [];
+  try { cookies = await session.fromPartition(part).cookies.get({}); } catch (e) { cookies = []; }
+  const names = cookies.map((c) => c.name);
+  const re = SESSION_COOKIE_RE[ch];
+  let connected = false;
+  if (ch === 'facebook') connected = names.includes('c_user') && names.includes('xs');
+  else if (re) connected = names.some((n) => re.test(n));
+  const hit = names.filter((n) => (re ? re.test(n) : false)).slice(0, 6);
+  let account = '';
+  if (ch === 'facebook') { const c = cookies.find((x) => x.name === 'c_user'); account = c ? c.value : ''; }
+  return { connected: connected, cookieNames: hit, total: cookies.length, account: account };
+}
+
 async function probeChannel(ch, senderId, opts) {
   const w = getChanWin(ch, senderId, !!(opts && opts.show));
   const o = opts || {};
+  const ss = await sessionState(ch, senderId);
+  if (ss.connected && o.load !== true) {
+    const patch0 = { status: 'connected', lastCheck: new Date().toISOString(), name: ss.account || '', source: 'cookies' };
+    chanStore.set(chanKey(ch, senderId), patch0);
+    deskLog(ch, senderId, 'session', 'متصل من الكوكيز (' + ss.cookieNames.join(',') + ') من ' + ss.total);
+    return { ok: true, status: 'connected', name: ss.account || '', pages: [], adAccounts: [], via: 'cookies' };
+  }
   try {
     if (o.load !== false) {
       await w.loadURL(o.url || chan.LOGIN_URL[ch]).catch(() => {});
@@ -704,6 +732,7 @@ async function probeChannel(ch, senderId, opts) {
     let status = 'off';
     if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
     else status = res.loggedIn ? 'connected' : 'off';
+    if (!res.loggedIn && ss.connected) { status = 'connected'; }
     const patch = { status: status, lastCheck: new Date().toISOString() };
     if (res.title) patch.name = res.title;
     if (res.handles && res.handles.length) patch.handle = '@' + res.handles[0];
@@ -840,13 +869,21 @@ ipcMain.handle('gateway:tab', async (_e, payload) => {
 
 ipcMain.handle('gateway:status', async (_e, payload) => {
   const ch = String((payload && payload.channel) || gatewayCh);
-  if (!gatewayView) return { status: 'off' };
+  const cs = await sessionState(ch, 'main');
+  if (!gatewayView) {
+    if (cs.connected) {
+      deskLog(ch, 'main', 'session', 'متصل من الكوكيز بدون نافذة (' + cs.cookieNames.join(',') + ')');
+      return { ok: true, status: 'connected', pages: [], adAccounts: [], handles: [], via: 'cookies' };
+    }
+    return { status: 'off' };
+  }
   try {
     const res = (await gatewayView.webContents.executeJavaScript(chan.PROBE[ch], true)) || {};
     let status = 'off';
     if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
     else status = res.loggedIn ? 'connected' : 'off';
-    return { ok: true, status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [] };
+    if (!res.loggedIn && cs.connected) status = 'connected';
+    return { ok: true, status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [], via: 'probe' };
   } catch (e) {
     deskLog(ch, 'main', 'pages-fail', 'قراءة حالة البوابة فشلت: ' + String((e && e.message) || e).slice(0, 200));
     return { ok: false, status: 'off', error: String((e && e.message) || e).slice(0, 200) };
@@ -1096,9 +1133,69 @@ function runPowerShell(args) {
   });
 }
 
+// تحديث الكود بس: ينزّل app.asar الجديد (ميجا قليلة) ويستبدله بأمان عند إعادة التشغيل
+async function applyAsarUpdate(info) {
+  if (!info || !info.asar || !info.asar.url) return { ok: false, noAsar: true };
+  const tmpRoot = path.join(app.getPath('temp'), 'amirpp-asar-' + Date.now());
+  const asarPath = path.join(tmpRoot, 'app.asar');
+  try {
+    fs.mkdirSync(tmpRoot, { recursive: true });
+    updateStatus({ phase: 'download', pct: 0 });
+    await downloadTo(APP_URL + info.asar.url, asarPath);
+    const buf = fs.readFileSync(asarPath);
+    const h = crypto.createHash('sha256').update(buf).digest('hex');
+    updateStatus({ phase: 'verify', pct: 100 });
+    if (info.asar.sha256 && h !== String(info.asar.sha256).toLowerCase()) {
+      deskLog('update', 'main', 'asar-fail', 'هاش app.asar مش مطابق (' + buf.length + ' بايت)');
+      updateStatus({ phase: 'error', error: 'هاش ملف التحديث مش مطابق — هنجرب التحديث الكامل' });
+      return { ok: false, error: 'hash' };
+    }
+    deskLog('update', 'main', 'asar-ok', 'نزّل app.asar ' + (buf.length / 1048576).toFixed(2) + ' ميجا والهاش سليم');
+    const resDir = path.join(path.dirname(app.getPath('exe')), 'resources');
+    const target = path.join(resDir, 'app.asar');
+    const bak = path.join(resDir, 'app.asar.bak');
+    const bat = path.join(tmpRoot, 'apply-asar.cmd');
+    const exe = process.execPath;
+    const lines = [
+      '@echo off',
+      'timeout /t 3 /nobreak >nul',
+      'copy /y "' + target + '" "' + bak + '" >nul',
+      'copy /y "' + asarPath + '" "' + target + '" >nul',
+      'if errorlevel 1 goto restore',
+      'start "" "' + exe + '"',
+      'goto end',
+      ':restore',
+      'copy /y "' + bak + '" "' + target + '" >nul',
+      'start "" "' + exe + '"',
+      ':end',
+      'rmdir /s /q "' + tmpRoot + '"',
+      'del "%~f0"',
+    ];
+    fs.writeFileSync(bat, lines.join('\r\n'), 'utf8');
+    updateStatus({ phase: 'install', pct: 100 });
+    notify('تحديث Amir++ Sender', 'البرنامج هيتقفل ويشتغل تاني على النسخة ' + (info.version || '') + ' — التحديث 2 ميجا بس وبياناتك زي ما هي.');
+    const child = spawn('cmd.exe', ['/c', bat], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    setTimeout(() => { quitting = true; app.quit(); }, 1200);
+    return { ok: true, mode: 'asar' };
+  } catch (e) {
+    deskLog('update', 'main', 'asar-fail', String((e && e.message) || e).slice(0, 160));
+    updateStatus({ phase: 'error', error: String((e && e.message) || e) });
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
 async function applyUpdate(info) {
   if (updateBusy) return { ok: false, error: 'فيه تحديث شغال بالفعل' };
   if (!app.isPackaged) return { ok: false, error: 'التحديث بيشتغل من النسخة المثبتة بس' };
+  // المسار الأساسي: app.asar بس (2 ميجا) — والكامل fallback
+  if (info && info.asar && info.asar.url && !(info && info.forceFull)) {
+    updateBusy = true;
+    const r = await applyAsarUpdate(info);
+    updateBusy = false;
+    if (r && r.ok) return r;
+    deskLog('update', 'main', 'asar-fallback', 'التحديث الجزئي فشل — بنكمل بالملف الكامل');
+  }
   if (autoUpdater) {
     updateBusy = true;
     try {

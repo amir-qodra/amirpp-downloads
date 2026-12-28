@@ -1886,6 +1886,13 @@
       window.amirppDesktop.onGatewayClosed(() => {
         ['modal-connect', 'modal-page-pick'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
         try { renderAccounts(); } catch (e) { /* ignore */ }
+        try {
+          if (window.amirppDesktop && window.amirppDesktop.channelStatus) {
+            window.amirppDesktop.channelStatus({ channel: 'facebook', senderId: 'main', reload: false })
+              .then((st) => { if (st && st.status === 'connected') toast('الجلسة متصلة ✅', 'ok'); })
+              .catch(() => {});
+          }
+        } catch (e) { /* ignore */ }
         toast('رجعت للبرنامج', 'ok');
       });
     }
@@ -2588,6 +2595,17 @@
     } catch (e) { toast(e.message || 'مش قادر أفتح الحملة', 'err'); }
   }
 
+  // مراقبة مستمرة لحالة الجلسات: البطاقة تتحدث أول ما الجلسة تتصل
+  let statusTimer = null;
+  function startStatusWatch() {
+    if (statusTimer) return;
+    statusTimer = setInterval(async () => {
+      const box = document.getElementById('acc-grid');
+      if (!box || !box.offsetParent) return;
+      try { await patchDesktopStatuses(box); } catch (e) { /* ignore */ }
+    }, 4000);
+  }
+
   async function patchDesktopStatuses(box) {
     const d = window.amirppDesktop;
     if (!d || typeof d.channelStatus !== 'function' || !box) return;
@@ -2618,6 +2636,7 @@
   }
 
   async function renderAccounts() {
+    startStatusWatch();
     const box = document.getElementById('acc-grid');
     if (!box) return;
     box.innerHTML = '<div class="tiny muted">جاري التحميل…</div>';
