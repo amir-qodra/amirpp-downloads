@@ -820,6 +820,7 @@ function gwAttach(ch) {
   gatewayView.setAutoResize({ width: true, height: true });
   try { gatewayView.webContents.setUserAgent(ua); } catch (e) { /* ignore */ }
   gatewayView.webContents.loadURL(GW_URL[c]).catch(() => {});
+  gatewayView.webContents.on('did-navigate', () => { setTimeout(() => { recheckAllSessions('تنقل في البوابة'); }, 4000); });
   gatewayView.webContents.once('did-finish-load', () => {
     deskLog(c, 'main', 'ua', 'UA المرسل: ' + ua.slice(0, 100));
     reloadIfRejected(gatewayView.webContents, 1).then((bad) => { if (!bad) deskLog(c, 'main', 'ua-ok', 'الصفحة قبلت المتصفح'); });
@@ -842,6 +843,7 @@ function openGateway(ch) {
       gatewayWin = null;
       gatewayView = null;
       try { if (win && !win.isDestroyed()) { win.webContents.send('gateway:closed'); win.show(); win.focus(); } } catch (e) { /* ignore */ }
+      recheckAllSessions('قفل البوابة');
     });
     gatewayWin.webContents.on('did-finish-load', () => gwAttach(ch || gatewayCh));
   } else {
@@ -899,6 +901,18 @@ ipcMain.handle('gateway:status', async (_e, payload) => {
     return { ok: false, status: 'off', error: String((e && e.message) || e).slice(0, 200) };
   }
 });
+
+// فحص الجلسات لما نافذة البرنامج ترجع للتركيز أو بعد أي تنقل في البوابة
+async function recheckAllSessions(why) {
+  for (const ch of ['facebook', 'instagram', 'whatsapp']) {
+    try {
+      const st = await sessionState(ch, 'main');
+      chanStore.set(chanKey(ch, 'main'), { status: st.connected ? 'connected' : 'off', lastCheck: new Date().toISOString() });
+      deskLog(ch, 'main', 'recheck', why + ' → ' + (st.connected ? 'متصل' : 'غير متصل') + ' (' + st.cookieNames.join(',') + ') من ' + st.total);
+      try { if (win && !win.isDestroyed()) win.webContents.send('channel:session', { channel: ch, connected: st.connected }); } catch (e) { /* ignore */ }
+    } catch (e) { /* ignore */ }
+  }
+}
 
 ipcMain.handle('pages:scan', async (_e, payload) => {
   const ch = String((payload && payload.channel) || 'facebook');
@@ -1335,6 +1349,11 @@ ipcMain.handle('app:applyUpdate', () => (latestInfo ? applyUpdate(latestInfo) : 
 
 app.whenReady().then(() => {
   createWindow();
+  try {
+    if (win && !win.isDestroyed()) {
+      win.on('focus', () => { recheckAllSessions('رجوع التركيز للبرنامج'); });
+    }
+  } catch (e) { /* ignore */ }
   createTray();
   poll();
   pollTimer = setInterval(poll, 20000);
