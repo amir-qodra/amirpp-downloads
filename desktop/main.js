@@ -1540,6 +1540,7 @@ function downloadTo(url, dest, onProgress, expectedTotal) {
       let got = 0;
       let last = 0;
       const ws = fs.createWriteStream(dest);
+      ws.on('error', (err) => { done = true; clearStall(); try { res.destroy(); } catch (e) { /* ignore */ } reject(err); });
       if (onProgress) { try { onProgress({ transferred: 0, total: total }); } catch (e) { /* ignore */ } }
       res.on('data', (chunk) => {
         armStall();
@@ -1576,8 +1577,18 @@ function runPowerShell(args) {
 async function applyAsarUpdate(info) {
   if (!info || !info.asar || !info.asar.url) return { ok: false, noAsar: true };
   const tmpRoot = path.join(app.getPath('temp'), 'amirpp-asar-' + Date.now());
-  const asarPath = path.join(tmpRoot, 'app.asar');
+  // مش بنكتب على مسار .asar: Electron بيحقن fs ويعتبر أي مسار .asar أرشيف → «Invalid package»
+  const asarPath = path.join(tmpRoot, 'update-asar.bin');
   try {
+    // ننضف أي مجلدات تحديث قديمة الأول
+    try {
+      const base = app.getPath('temp');
+      for (const d of fs.readdirSync(base)) {
+        if (d.indexOf('amirpp-asar-') === 0 || d.indexOf('amirpp-update-') === 0) {
+          try { fs.rmSync(path.join(base, d), { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        }
+      }
+    } catch (e) { /* ignore */ }
     fs.mkdirSync(tmpRoot, { recursive: true });
     const expectAsar = Number(info.asar.size || 0);
     updateStatus({ phase: 'download', pct: 0, transferred: 0, total: expectAsar });
@@ -1599,6 +1610,11 @@ async function applyAsarUpdate(info) {
       updateStatus({ phase: 'download', pct: pct, transferred: pr.transferred, total: total, bps: Math.round(asarBps), eta: eta });
     }, expectAsar);
     const buf = fs.readFileSync(asarPath);
+    if (expectAsar && buf.length !== expectAsar) {
+      deskLog('update', 'main', 'asar-fail', 'حجم app.asar مش مطابق: ' + buf.length + ' بدل ' + expectAsar);
+      updateStatus({ phase: 'error', error: 'ملف التحديث ناقص — هنجرب التحديث الكامل' });
+      return { ok: false, error: 'size' };
+    }
     const h = crypto.createHash('sha256').update(buf).digest('hex');
     updateStatus({ phase: 'verify', pct: 100 });
     if (info.asar.sha256 && h !== String(info.asar.sha256).toLowerCase()) {
