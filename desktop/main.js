@@ -427,6 +427,7 @@ ipcMain.handle('wa:stop', () => {
 /* ---------- سحب كامل: كل محادثات واتساب من الأول للآخر (قراءة فقط) ---------- */
 
 const waScan = require('./wa-scan');
+const waStore = require('./wa-store');
 let scraping = false;
 
 function scrapeProgress(payload) {
@@ -470,13 +471,52 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
     if (!logged) return { ok: false, error: 'واتساب مش مسجل دخول — امسح كود QR من نافذة واتساب الأول' };
     await sleep(2500);
 
+    // (١) نحاول نقرا من داخل واتساب نفسه (store) — أدق وأسرع وأثبت من الشاشة
+    const storeMap = new Map();
+    let storeGroups = null;
+    let storeContacts = null;
+    let storeSrc = 'dom';
+    try {
+      const storeRes = await waExec(waStore.STORE_LIST_SNIPPET);
+      if (storeRes && storeRes.ok && Array.isArray(storeRes.chats) && storeRes.chats.length) {
+        storeSrc = 'store';
+        storeGroups = storeRes.groups || null;
+        storeContacts = storeRes.contacts || null;
+        for (const c of storeRes.chats) {
+          const isGroup = !!c.isGroup;
+          const phone = String(c.phone || '').replace(/[^0-9]/g, '');
+          storeMap.set(c.id, {
+            convId: c.id,
+            kind: isGroup ? 'group' : (phone ? 'phone' : 'hidden'),
+            name: c.name || '',
+            phone: isGroup ? '' : phone,
+            handle: phone || ('wa:' + String(c.id).split('@')[0]),
+            snippet: '',
+            time: c.t ? new Date(c.t * 1000).toISOString() : '',
+            unread: Number(c.unread || 0),
+            hiddenNumber: !isGroup && !phone,
+            saved: c.isSaved,
+            msgCount: Number(c.msgCount || 0),
+          });
+        }
+        deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan',
+          'نجح — chats=' + storeMap.size + ' contacts=' + (storeRes.contactCount || 0) + ' groups=' + (storeRes.groupCount || 0));
+        scrapeProgress({ phase: 'list', rounds: 0, conversations: storeMap.size, people: storeMap.size, withPhone: [...storeMap.values()].filter((x) => x.phone).length, src: 'store' });
+      } else {
+        deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan',
+          'فشل (' + ((storeRes && (storeRes.reason || storeRes.error)) || 'no-result') + ') — رجعنا للشاشة');
+      }
+    } catch (e) {
+      deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan', 'خطأ: ' + String((e && e.message) || e));
+    }
+
     const map = new Map();
     let rounds = 0;
     let idle = 0;
     let stuck = 0;
     let atTop = false;
     let stop = '';
-    while (!stop) {
+    while (!stop && !storeMap.size) {
       const r = await waExec(waScan.ROUND_SNIPPET);
       rounds++;
       if (!r || !r.ok) { stop = r && r.reason === 'no-pane' ? 'no-pane' : 'error'; break; }
@@ -489,11 +529,16 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
       if (!stop) await sleep(500 + Math.random() * 400);
     }
 
+    if (storeMap.size) {
+      for (const [k, v] of storeMap) map.set(k, v);
+    }
+
     const peopleAll = [...map.values()].filter((x) => x.kind !== 'group' && x.kind !== 'broadcast');
+    const isSavedEntry = (x) => (typeof x.saved === 'boolean' ? x.saved : waScan.isSavedName(x.name, x.phone));
     const pickedList = mode === 'saved'
-      ? peopleAll.filter((x) => waScan.isSavedName(x.name, x.phone))
+      ? peopleAll.filter(isSavedEntry)
       : mode === 'unsaved'
-        ? peopleAll.filter((x) => !waScan.isSavedName(x.name, x.phone))
+        ? peopleAll.filter((x) => !isSavedEntry(x))
         : peopleAll;
 
     if (mode === 'list-groups') {
@@ -505,7 +550,29 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
       const groups = [...map.values()].filter((x) => x.kind === 'group' && (!wantGroups.length || wantGroups.includes(x.convId)));
       const members = [];
       let gi = 0;
-      for (const g of groups) {
+      if (storeGroups) {
+        for (const g of groups) {
+          gi++;
+          const meta = storeGroups[g.convId] || null;
+          const parts = (meta && meta.participants) || [];
+          for (const pid of parts) {
+            const id = String(pid || '');
+            const isGrp = /@g\.us$/.test(id);
+            const phone = isGrp ? '' : String(id.split('@')[0]).replace(/[^0-9]/g, '');
+            const ct = (storeContacts && storeContacts[id]) || null;
+            members.push({ name: (ct && ct.name) || '', phone: phone || (ct && ct.phone) || '', group: g.name || (meta && meta.name) || '' });
+          }
+          scrapeProgress({
+            phase: 'deep', done: gi, total: groups.length,
+            conversations: map.size, groups: groups.length,
+            people: members.length, withPhone: members.filter((x) => x.phone).length,
+          });
+        }
+        deskLog('whatsapp', String(opts.senderId || 'default'), 'group-store',
+          'جروبات=' + groups.length + ' أعضاء=' + members.length + ' بأرقام=' + members.filter((x) => x.phone).length);
+        gi = groups.length;
+      }
+      for (const g of (storeGroups ? [] : groups)) {
         gi++;
         const op = await waExec(waScan.OPEN_CHAT_SNIPPET(g.convId));
         if (!op || !op.ok) continue;
