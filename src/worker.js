@@ -2551,6 +2551,20 @@ async function handleStableDownload(env, url, request) {
     if (head === 'latest') ver = LATEST_VERSION;
     else if (/^v\d+\.\d+\.\d+$/.test(head)) ver = head;
   }
+  // blockmap للتحديث التفاضلي: electron-updater بيطلبه جنب الملف
+  if (fileName.endsWith('.blockmap')) {
+    const baseName = fileName.slice(0, -'.blockmap'.length);
+    const baseSlug = DL_FILES[baseName];
+    if (baseSlug) {
+      let bm = null;
+      try { bm = await env.DL.get(ver + '/blockmap-' + baseSlug, 'arrayBuffer'); } catch (e) { bm = null; }
+      if (!bm && ver !== LATEST_VERSION) {
+        try { bm = await env.DL.get(LATEST_VERSION + '/blockmap-' + baseSlug, 'arrayBuffer'); } catch (e) { bm = null; }
+      }
+      if (!bm) return new Response('blockmap مش موجود', { status: 404, headers: { 'cache-control': 'no-store' } });
+      return new Response(bm, { status: 200, headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=3600', 'content-length': String(bm.byteLength) } });
+    }
+  }
   if (!DL_FILES[fileName]) return new Response('الملف مش موجود', { status: 404, headers: { 'cache-control': 'no-store' } });
   const slug = DL_FILES[fileName];
 

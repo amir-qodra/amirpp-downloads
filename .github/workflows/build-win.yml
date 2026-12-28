@@ -31,3 +31,4 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.zip
             desktop/dist/*.yml
+            desktop/dist/*.blockmap
