@@ -293,10 +293,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function waExec(js) {
   try {
-    return waWin.webContents.executeJavaScript(js, true);
+    const w = (waWin && !waWin.isDestroyed()) ? waWin : waSingleWin(false);
+    if (!w || w.isDestroyed()) return Promise.resolve(null);
+    return w.webContents.executeJavaScript(js, true).catch(() => null);
   } catch {
     return Promise.resolve(null);
   }
+}
+
+// نافذة واتساب واحدة: الربط والسحب والإرسال كلهم من هنا (نفس الجلسة persist:whatsapp-main)
+function waSingleWin(show) {
+  const w = getChanWin('whatsapp', 'main', !!show);
+  try { if (!w.webContents.getURL()) w.loadURL(WA_URL).catch(() => {}); } catch (e) { /* ignore */ }
+  if (show) { try { if (!w.isVisible()) w.show(); w.focus(); } catch (e) { /* ignore */ } }
+  return w;
 }
 
 function bridgeCall(pathname, payload, method) {
@@ -381,9 +391,7 @@ function stopBridge() {
   if (waTimer) clearInterval(waTimer);
   waTimer = null;
   waToken = null;
-  if (waWin && !waWin.isDestroyed()) {
-    try { waWin.destroy(); } catch { /* ignore */ }
-  }
+  // النافذة واحدة ومش بتتقفل مع إيقاف الجسر — بتفضل مفتوحة للربط والسحب
   waWin = null;
 }
 
@@ -404,14 +412,8 @@ ipcMain.handle('wa:start', async (_e, payload) => {
   if (!senderId || !token) return { ok: false, error: 'بيانات ناقصة' };
   stopBridge();
   waToken = token;
-  waWin = new BrowserWindow({
-    width: 460,
-    height: 760,
-    title: 'ربط واتساب — Amir++ Sender',
-    autoHideMenuBar: true,
-    webPreferences: { partition: 'persist:wa-' + senderId, contextIsolation: true, nodeIntegration: false },
-  });
-  waWin.loadURL(WA_URL);
+  // نفس النافذة الواحدة بتاعة الربط والسحب (مفيش نافذة تانية ولا جلسة تانية)
+  waWin = waSingleWin(true);
   waWin.on('closed', () => { waWin = null; });
   waTimer = setInterval(waLoop, 6000);
   setTimeout(waLoop, 3000);
@@ -437,16 +439,9 @@ function scrapeProgress(payload) {
 }
 
 async function ensureWaWindow(senderId) {
+  // السحب من نفس نافذة الربط الواحدة (مش نافذة ولا جلسة منفصلة)
   if (waWin && !waWin.isDestroyed()) return waWin;
-  waWin = new BrowserWindow({
-    width: 460,
-    height: 760,
-    title: 'واتساب — سحب العملاء (Amir++ Sender)',
-    autoHideMenuBar: true,
-    webPreferences: { partition: 'persist:wa-' + (senderId || 'default'), contextIsolation: true, nodeIntegration: false },
-  });
-  waWin.loadURL(WA_URL);
-  waWin.on('closed', () => { waWin = null; });
+  waWin = waSingleWin(true);
   return waWin;
 }
 
@@ -914,6 +909,15 @@ function getChanWin(ch, senderId, show) {
     webPreferences: { partition: part2, contextIsolation: true, nodeIntegration: false },
   });
   try { w.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+  if (ch === 'whatsapp') {
+    // أي بوب أب من واتساب يتفتح برة النافذة، مش كنافذة فوقها
+    try {
+      w.webContents.setWindowOpenHandler(({ url }) => {
+        try { if (/^https?:\/\//i.test(url)) shell.openExternal(url); } catch (e) { /* ignore */ }
+        return { action: 'deny' };
+      });
+    } catch (e) { /* ignore */ }
+  }
   w.on('closed', () => chanWins.delete(key));
   chanWins.set(key, w);
   return w;
@@ -1113,6 +1117,12 @@ function openGateway(ch) {
 ipcMain.handle('gateway:open', async (_e, payload) => {
   const ch = String((payload && payload.channel) || 'facebook');
   try {
+    if (ch === 'whatsapp') {
+      // واتساب: نافذة واحدة بس للربط والسحب (مفيش بوابة منفصلة فوقها)
+      waSingleWin(true);
+      deskLog(ch, 'main', 'gateway', 'فتح نافذة واتساب الواحدة (ربط + سحب)');
+      return { ok: true, channel: 'whatsapp', single: true };
+    }
     openGateway(ch);
     deskLog(ch, 'main', 'gateway', 'فتح البوابة على ' + (GW_URL[ch] || '?'));
     return { ok: true, channel: gatewayCh };
@@ -1131,7 +1141,12 @@ ipcMain.handle('gateway:close', async () => {
 });
 
 ipcMain.handle('gateway:tab', async (_e, payload) => {
-  gwAttach(String((payload && payload.channel) || 'facebook'));
+  const tch = String((payload && payload.channel) || 'facebook');
+  if (tch === 'whatsapp') {
+    waSingleWin(true);
+    return { ok: true, channel: 'whatsapp', single: true };
+  }
+  gwAttach(tch);
   return { ok: true, channel: gatewayCh };
 });
 
