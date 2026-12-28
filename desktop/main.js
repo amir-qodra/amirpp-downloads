@@ -298,9 +298,33 @@ let waPaused = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// نافذة واتساب واحدة بس: لو فيها نافذة موجودة بنستخدمها، ولو مخفية بنوريها
+// (النوافذ المخفية بتتبطّأ ومش بترسم، فالقراءة منها بترجع فاضي)
+function waEnsure(show) {
+  if (waWin && !waWin.isDestroyed()) {
+    if (show !== false) { try { if (!waWin.isVisible()) waWin.show(); } catch (e) { /* ignore */ } }
+    return waWin;
+  }
+  const existing = chanWins.get(chanKey('whatsapp', 'main'));
+  if (existing && !existing.isDestroyed()) {
+    waWin = existing;
+    if (show !== false) { try { if (!waWin.isVisible()) waWin.show(); } catch (e) { /* ignore */ } }
+    return waWin;
+  }
+  waWin = waSingleWin(true);
+  return waWin;
+}
+
+function waWinInfo() {
+  try {
+    const w = waWin && !waWin.isDestroyed() ? waWin : null;
+    return w ? ('visible=' + (w.isVisible() ? 1 : 0) + ' id=' + w.id + ' url=' + String(w.webContents.getURL() || '').slice(0, 40)) : 'no-window';
+  } catch (e) { return 'no-window'; }
+}
+
 function waExec(js) {
   try {
-    const w = (waWin && !waWin.isDestroyed()) ? waWin : waSingleWin(false);
+    const w = waEnsure(true);
     if (!w || w.isDestroyed()) return Promise.resolve(null);
     return w.webContents.executeJavaScript(js, true).catch(() => null);
   } catch {
@@ -479,11 +503,12 @@ function scrapeProgress(payload) {
 
 async function ensureWaWindow(senderId) {
   // السحب من نفس نافذة الربط الواحدة (مش نافذة ولا جلسة منفصلة) — ولازم تكون مرسومة
-  if (!waWin || waWin.isDestroyed()) waWin = waSingleWin(true);
+  waWin = waEnsure(true);
   try {
     if (!waWin.isVisible()) waWin.show();
     waWin.focus();
   } catch (e) { /* ignore */ }
+  deskLog('whatsapp', String(senderId || 'default'), 'wa-win', 'نافذة السحب: ' + waWinInfo());
   // نتأكد إنها على واتساب فعلًا (مش صفحة تانية/خطأ) وإن الواجهة اتحمّلت
   try {
     const u = String(waWin.webContents.getURL() || '');
@@ -559,7 +584,40 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
         scrapeProgress({ phase: 'list', rounds: 0, conversations: storeMap.size, people: storeMap.size, withPhone: [...storeMap.values()].filter((x) => x.phone).length, src: 'store' });
       } else {
         deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan',
-          'فشل (' + ((storeRes && (storeRes.reason || storeRes.error)) || 'no-result') + ') — رجعنا للشاشة');
+          'فشل (' + ((storeRes && (storeRes.reason || storeRes.error)) || 'no-result') + ') keys=' + String(((storeRes && storeRes.keys) || []).join(',')).slice(0, 120) + ' — بنجرب IndexedDB');
+        // خطة بديلة: IndexedDB بتاع واتساب مباشرة (من غير حقن webpack)
+        try {
+          const idbRes = await waExec(waStore.IDB_LIST_SNIPPET);
+          deskLog('whatsapp', String(opts.senderId || 'default'), 'idb-scan',
+            idbRes && idbRes.ok
+              ? ('نجح — chats=' + Number((idbRes.chats || []).length) + ' contacts=' + Number(idbRes.contactCount || 0) + ' groups=' + Number(idbRes.groupCount || 0))
+              : ('فشل (' + String((idbRes && (idbRes.reason || idbRes.error)) || 'no-result') + ') stores=' + String(((idbRes && idbRes.stores) || []).join(',')).slice(0, 100)));
+          if (idbRes && idbRes.ok && Array.isArray(idbRes.chats) && idbRes.chats.length) {
+            storeSrc = 'idb';
+            storeGroups = idbRes.groups || null;
+            storeContacts = idbRes.contacts || null;
+            for (const c of idbRes.chats) {
+              const isGroup = !!c.isGroup;
+              const phone = String(c.phone || '').replace(/[^0-9]/g, '');
+              storeMap.set(c.id, {
+                convId: c.id,
+                kind: isGroup ? 'group' : (phone ? 'phone' : 'hidden'),
+                name: c.name || '',
+                phone: isGroup ? '' : phone,
+                handle: phone || ('wa:' + String(c.id).split('@')[0]),
+                snippet: '',
+                time: c.t ? new Date(c.t * 1000).toISOString() : '',
+                unread: Number(c.unread || 0),
+                hiddenNumber: !isGroup && !phone,
+                saved: c.isSaved,
+                msgCount: Number(c.msgCount || 0),
+              });
+            }
+            scrapeProgress({ phase: 'list', rounds: 0, conversations: storeMap.size, people: storeMap.size, withPhone: [...storeMap.values()].filter((x) => x.phone).length, src: 'idb' });
+          }
+        } catch (e2) {
+          deskLog('whatsapp', String(opts.senderId || 'default'), 'idb-scan', 'خطأ: ' + String((e2 && e2.message) || e2));
+        }
       }
     } catch (e) {
       deskLog('whatsapp', String(opts.senderId || 'default'), 'store-scan', 'خطأ: ' + String((e && e.message) || e));
@@ -722,9 +780,10 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
       scrapeProgress(Object.assign({ phase: 'import', done: Math.min(i + 150, notes.length), total: notes.length }, stats));
     }
     scrapeProgress(Object.assign({ phase: 'done', added }, stats));
+    const groupsCount = [...map.values()].filter((x) => x.kind === 'group').length;
     deskLog('whatsapp', 'main', 'wa-scrape', 'chats=' + Number(stats.conversations || 0) + ' phones=' + Number(stats.withPhone || 0) +
-      ' groups=' + Number((storeGroups && storeGroups.length) || 0) + ' people=' + Number(stats.people || 0) +
-      ' | source=' + storeSrc + ' | added=' + added);
+      ' groups=' + groupsCount + ' people=' + Number(stats.people || 0) +
+      ' | source=' + storeSrc + ' | added=' + added + ' | rounds=' + rounds + ' | ' + waWinInfo());
     notify('سحب واتساب خلص', 'قريت ' + stats.conversations + ' محادثة — ' + stats.withPhone + ' رقم ظاهر من ' + stats.people);
     return { ok: true, stats, added, notes };
   } catch (e) {
@@ -1250,6 +1309,10 @@ async function domStatus(ch, opts) {
     if (gatewayView && !gatewayView.webContents.isDestroyed() && gatewayCh === ch) {
       wc = gatewayView.webContents;
       via = 'gateway';
+    } else if (ch === 'whatsapp' && waWin && !waWin.isDestroyed() && String(waWin.webContents.getURL() || '').indexOf('whatsapp.com') > -1) {
+      // نافذة واتساب الحقيقية هي المرجع — مش نافذة مخفية
+      wc = waWin.webContents;
+      via = 'wa-win';
     } else if ((opts && opts.allowHidden) || cs.connected) {
       const w = await probeWinReady(ch, GW_URL[ch] || chan.HOME_URL[ch], 5000);
       wc = w.webContents;

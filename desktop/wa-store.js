@@ -6,24 +6,44 @@
 //   - الجروبات: عناصرها فيها participants + id تنتهي بـ @g.us
 
 const STORE_LIST_SNIPPET = `(async () => {
-  const names = ['webpackChunkwhatsapp_web_client', 'webpackChunk_WAWebClient', 'webpackChunkWhatsappWebClient', 'webpackChunk_whatsapp_web'];
-  const findReq = () => {
+  // بنلم أي مفتاح في الـ window شكله webpack chunk (الأسماء بتتغير بين نسخ واتساب)
+  const findReq = async () => {
+    const names = new Set(['webpackChunkwhatsapp_web_client', 'webpackChunk_WAWebClient', 'webpackChunkWhatsappWebClient', 'webpackChunk_whatsapp_web', 'webpackChunk_N_E', 'webpackChunkapp']);
+    try {
+      for (const k of Object.keys(window)) {
+        if (/^webpackchunk/i.test(k)) names.add(k);
+        if (/^webpackJsonp/i.test(k)) names.add(k);
+      }
+    } catch (e) { /* ignore */ }
+    const tryOne = (c) => new Promise((res) => {
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; res(v); } };
+      try {
+        const ret = c.push([['wa-probe-' + Date.now() + '-' + Math.random()], {}, (x) => { finish(x); }]);
+        if (ret && typeof ret.then === 'function') ret.then((x) => finish(x)).catch(() => finish(null));
+      } catch (e) { return finish(null); }
+      setTimeout(() => finish(null), 1200);
+    });
     for (const n of names) {
       const c = window[n];
       if (!c || typeof c.push !== 'function') continue;
-      let r = null;
-      try { c.push([['wa-probe-' + Date.now() + '-' + Math.random()], {}, (x) => { r = x; }]); } catch (e) { continue; }
+      const r = await tryOne(c);
       if (r && r.m) return r;
     }
-    if (typeof window.require === 'function' && window.require.m) return window.require;
+    if (window.require && window.require.m) return window.require;
+    if (typeof window.__webpack_require__ === 'function') return window.__webpack_require__;
     return null;
   };
-  let req = findReq();
-  for (let i = 0; !req && i < 12; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    req = findReq();
+  let req = null;
+  for (let i = 0; !req && i < 20; i++) {
+    req = await findReq();
+    if (!req) await new Promise((r) => setTimeout(r, 700));
   }
-  if (!req) return { ok: false, reason: 'no-req' };
+  if (!req) {
+    let keys = [];
+    try { keys = Object.keys(window).filter((k) => /webpack|chunk|require/i.test(k)).slice(0, 20); } catch (e) { /* ignore */ }
+    return { ok: false, reason: 'no-req', keys: keys };
+  }
   const chatsColl = { v: null }, contactColl = { v: null }, groupColl = { v: null };
   const ids = Object.keys(req.m);
   for (let i = 0; i < ids.length; i++) {
@@ -91,6 +111,79 @@ const STORE_LIST_SNIPPET = `(async () => {
   };
 })()`;
 
+
+// خطة بديلة: قراءة المحادثات/جهات الاتصال/الجروبات من IndexedDB بتاع واتساب (model-storage)
+const IDB_LIST_SNIPPET = `(async () => {
+  const openDB = () => new Promise((res, rej) => {
+    let rq;
+    try { rq = indexedDB.open('model-storage'); } catch (e) { return rej(e); }
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error || new Error('open-fail'));
+    rq.onblocked = () => rej(new Error('blocked'));
+  });
+  const getAll = (db, store) => new Promise((res) => {
+    try {
+      if (!db.objectStoreNames.contains(store)) return res([]);
+      const tx = db.transaction(store, 'readonly');
+      const rq = tx.objectStore(store).getAll();
+      rq.onsuccess = () => res(rq.result || []);
+      rq.onerror = () => res([]);
+    } catch (e) { res([]); }
+  });
+  let db = null;
+  for (let i = 0; i < 15 && !db; i++) {
+    try { db = await openDB(); } catch (e) { await new Promise((r) => setTimeout(r, 600)); }
+  }
+  if (!db) return { ok: false, reason: 'no-idb' };
+  const stores = Array.from(db.objectStoreNames || []);
+  const chatsRaw = await getAll(db, 'chat');
+  const contactsRaw = await getAll(db, 'contact');
+  const groupsRaw = await getAll(db, 'group-metadata');
+  const sid = (x) => (x && x.id && (x.id._serialized || (x.id.user ? (x.id.user + '@' + (x.id.server || 'c.us')) : ''))) || '';
+  const contacts = {};
+  for (const c of contactsRaw) {
+    const id = sid(c) || String(c.id || '');
+    if (!id) continue;
+    const phone = String(c.phoneNumber || (c.id && c.id.user) || id.split('@')[0] || '').replace(/\\D/g, '');
+    contacts[id] = { name: c.name || c.pushname || c.verifiedName || c.shortName || '', isSaved: !!c.isMyContact, phone: phone };
+  }
+  const groups = {};
+  for (const g of groupsRaw) {
+    const id = sid(g) || String(g.id || '');
+    if (!id) continue;
+    const parts = Array.isArray(g.participants) ? g.participants : [];
+    groups[id] = {
+      name: g.subject || g.name || '',
+      participants: parts.map((x) => String((x && x.id && (x.id._serialized || x.id.user)) || x || '')),
+    };
+  }
+  const out = [];
+  for (const c of chatsRaw) {
+    const id = sid(c) || String(c.id || '');
+    if (!id) continue;
+    const isGroup = /@g\\.us$/.test(id);
+    const ct = contacts[id] || null;
+    out.push({
+      id: id,
+      name: c.name || c.formattedTitle || (ct && ct.name) || '',
+      isGroup: isGroup,
+      isSaved: ct ? !!ct.isSaved : null,
+      phone: isGroup ? '' : String((ct && ct.phone) || id.split('@')[0] || '').replace(/\\D/g, ''),
+      unread: c.unreadCount || 0,
+      t: c.t || 0,
+      msgCount: 0,
+    });
+  }
+  return {
+    ok: out.length > 0, src: 'idb', chats: out, contacts: contacts,
+    contactCount: Object.keys(contacts).length,
+    groupCount: Object.keys(groups).length,
+    groups: groups,
+    stores: stores.slice(0, 20),
+    reason: out.length ? '' : 'idb-empty',
+  };
+})()`;
+
 // إرسال رسالة من داخل واتساب نفسه (دالة الإرسال الداخلية) بدل الضغط على الشاشة
 const STORE_SEND_SNIPPET = (chatId, text) => `(async () => {
   const chunk = window.webpackChunkwhatsapp_web_client || window.webpackChunk_WAWebClient || window.webpackChunkWhatsappWebClient;
@@ -127,4 +220,4 @@ const STORE_SEND_SNIPPET = (chatId, text) => `(async () => {
   }
 })()`;
 
-module.exports = { STORE_LIST_SNIPPET, STORE_SEND_SNIPPET };
+module.exports = { STORE_LIST_SNIPPET, STORE_SEND_SNIPPET, IDB_LIST_SNIPPET };
