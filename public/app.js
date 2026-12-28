@@ -3378,12 +3378,15 @@
 
   function goToSection(title, needAdmin) {
     if (needAdmin) {
-      if (state.user && (state.user.role === 'admin' || state.user.owner)) {
+      const ownerOnly = String(title || '').indexOf('تأكيدات الدفع') >= 0;
+      const allowed = state.user && (ownerOnly ? !!state.user.owner : (state.user.role === 'admin' || state.user.owner));
+      if (allowed) {
         showAdmin();
-        setTimeout(() => {
+        // لازم نجيب بيانات الأدمن قبل ما نعرض القسم — وإلا الجدول يطلع فاضي
+        Promise.resolve(loadAdmin()).catch(() => {}).then(() => {
           const card = findCardByTitle(title);
           if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 350);
+        });
       } else {
         toast('القسم ده للمالك بس', 'err');
       }
@@ -3401,6 +3404,7 @@
   function initSidebar() {
     const sb = $('sidebar');
     if (!sb) return;
+    document.querySelectorAll('[data-owner="1"]').forEach((n) => n.classList.toggle('hidden', !(state.user && state.user.owner)));
     const isOwnerNow = !!(state.user && (state.user.owner || state.user.role === 'admin'));
     const og = $('sb-owner-group');
     if (og) og.classList.toggle('hidden', !isOwnerNow);
@@ -3526,7 +3530,7 @@
     box.classList.remove('hidden');
   }
   async function pollPayments(first) {
-    if (!state.user || (!state.user.owner && state.user.role !== 'admin')) return;
+    if (!state.user || !state.user.owner) return;
     try {
       const r = await api('/admin/receipts');
       const list = r.receipts || [];
@@ -3579,7 +3583,7 @@
   let payWatchStarted = false;
   let payWatchTries = 0;
   function watchNewPayments() {
-    if (!state.user || (state.user.role !== 'admin' && !state.user.owner)) {
+    if (!state.user || !state.user.owner) {
       if (!payWatchStarted && payWatchTries < 60) {
         payWatchTries++;
         setTimeout(watchNewPayments, 2000);

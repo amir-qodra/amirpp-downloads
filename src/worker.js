@@ -1977,6 +1977,10 @@ async function handleApi(request, env, url) {
     if (!isStaff) return fail('الصفحة دي للأدمن بس', 403);
   }
 
+  if ((path === '/api/admin/receipts' || path.startsWith('/api/admin/receipts/')) && !user.owner) {
+    return fail('تأكيدات الدفع للمالك بس', 403);
+  }
+
   if (path === '/api/admin/users' && method === 'GET') {
     const rows = await env.DB.prepare(
       'SELECT id, username, role, page_name, remaining, license_expiry, active, created_at, full_name, phone, channel, page_ref, blocked_reason, status, balance_expiry, unlimited, unlimited_expiry, owner, wa_daily_limit, wa_campaigns_done FROM users ORDER BY created_at ASC',
