@@ -294,6 +294,7 @@ let waWin = null;
 let waTimer = null;
 let waToken = null;
 let waBusy = false;
+let waPaused = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -393,6 +394,7 @@ async function waSend(phone, text) {
 }
 
 async function waLoop() {
+  if (waPaused) return;
   if (waBusy || !waWin || waWin.isDestroyed() || !waToken) return;
   waBusy = true;
   try {
@@ -484,7 +486,9 @@ async function ensureWaWindow(senderId) {
 
 ipcMain.handle('wa:scrape', async (_e, payload) => {
   if (scraping) return { ok: false, error: 'فيه سحب شغال بالفعل' };
-  if (waTimer) return { ok: false, error: 'اقفل جسر الإرسال الأول (أوقف الربط) وبعدين ابدأ السحب' };
+  // لو جسر الإرسال شغال، بنوقفه مؤقتًا وقت السحب بدل ما نرفض (نفس النافذة)
+  const wasPaused = waPaused;
+  waPaused = true;
   const opts = payload || {};
   const deep = !!opts.deep;
   const mode = String(opts.mode || 'all');
@@ -699,12 +703,17 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
       scrapeProgress(Object.assign({ phase: 'import', done: Math.min(i + 150, notes.length), total: notes.length }, stats));
     }
     scrapeProgress(Object.assign({ phase: 'done', added }, stats));
+    deskLog('whatsapp', 'main', 'wa-scrape', 'chats=' + Number(stats.conversations || 0) + ' phones=' + Number(stats.withPhone || 0) +
+      ' groups=' + Number((storeGroups && storeGroups.length) || 0) + ' people=' + Number(stats.people || 0) +
+      ' | source=' + storeSrc + ' | added=' + added);
     notify('سحب واتساب خلص', 'قريت ' + stats.conversations + ' محادثة — ' + stats.withPhone + ' رقم ظاهر من ' + stats.people);
     return { ok: true, stats, added, notes };
   } catch (e) {
+    deskLog('whatsapp', 'main', 'wa-scrape', 'فشل السحب: ' + String((e && e.message) || e).slice(0, 160));
     return { ok: false, error: String((e && e.message) || e) };
   } finally {
     scraping = false;
+    waPaused = wasPaused;
   }
 });
 
