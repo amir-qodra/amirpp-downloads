@@ -1079,10 +1079,11 @@ async function handleApi(request, env, url) {
        ON CONFLICT(user_id, channel) DO UPDATE SET status = 'connected', account_name = excluded.account_name,
          page_name = excluded.page_name, page_id = excluded.page_id, connected_at = excluded.connected_at, updated_at = excluded.updated_at`,
     ).bind(crypto.randomUUID(), user.id, accName, pageName, pageId, nowIso, nowIso).run();
-    if (user.page_ref && user.page_ref !== pageId) {
-      return fail('صفحتك مربوطة خلاص بـ' + user.page_ref + '. تغيير الصفحة محتاج موافقة الأدمن', 403);
-    }
+    const prevPage = user.page_ref || '';
     await env.DB.prepare('UPDATE users SET page_ref = ? WHERE id = ?').bind(pageId, user.id).run();
+    if (prevPage && prevPage !== pageId) {
+      await audit(env, user, 'page_changed', 'غيّر الصفحة من ' + prevPage + ' إلى ' + pageName + ' (' + pageId + ')', request);
+    }
     await audit(env, user, 'page_selected', 'اختار صفحة فيسبوك: ' + pageName + ' (' + pageId + ')', request);
     return json({ ok: true, page: { id: pageId, name: pageName } });
   }
@@ -2493,9 +2494,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.26';
+const APP_VERSION = '1.0.27';
 const APP_RELEASED_AT = '2026-12-28T03:44:00Z';
-const LATEST_VERSION = 'v1.0.26';
+const LATEST_VERSION = 'v1.0.27';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': زر رجوع في البوابة، قراءة صفحاتك باسمها وصورتها، نافذة تحديث عند الفتح.' };
   try {
@@ -2507,8 +2508,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: 'v1.0.26', apk: 'v1.0.0', portable: 'v1.0.14' };
+const FALLBACK_VERSION = { setup: 'v1.0.27', apk: 'v1.0.0', portable: 'v1.0.14' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.27.exe': 'setup',
   'Amir-Sender-Setup-1.0.26.exe': 'setup',
   'Amir-Sender-Setup-1.0.25.exe': 'setup',
   'Amir-Sender-Setup-1.0.24.exe': 'setup',
@@ -2789,6 +2791,7 @@ function withSecurityHeaders(res) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/_sbtest.html') return env.ASSETS.fetch(request);
     if (url.pathname === '/api/announce') {
       let ann = null;
       try {
@@ -2809,8 +2812,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80445070,
-        sizeMB: Math.round(80445070 / 1048576),
+        size: 80446214,
+        sizeMB: Math.round(80446214 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2840,12 +2843,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: smjCYBbu5/TNn5nxfSkiAX+k3dbsW9PATQZEyxp3lSm39VZuPIdCm3g4XyHRuX6G5aErIYBaHOPfZRz2rMWAOg==',
-        '    size: 80445070',
-        '    blockMapSize: 85617',
+        '    sha512: 1s1E3EiXrJP2nJHS3iMnro1t1pLF7/O1RTslChDMqK5rygUbIycoknvNmti2AErMmFihkfLIau8dfVak2TweUQ==',
+        '    size: 80446214',
+        '    blockMapSize: 85675',
         'path: ' + fname,
-        'sha512: smjCYBbu5/TNn5nxfSkiAX+k3dbsW9PATQZEyxp3lSm39VZuPIdCm3g4XyHRuX6G5aErIYBaHOPfZRz2rMWAOg==',
-        "releaseDate: '2026-12-28T03:44:00.000Z'",
+        'sha512: 1s1E3EiXrJP2nJHS3iMnro1t1pLF7/O1RTslChDMqK5rygUbIycoknvNmti2AErMmFihkfLIau8dfVak2TweUQ==',
+        "releaseDate: '2026-12-28T04:03:00.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
