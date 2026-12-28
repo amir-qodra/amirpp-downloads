@@ -2789,6 +2789,7 @@ function withSecurityHeaders(res) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/_btntest.html') return env.ASSETS.fetch(request);
     if (url.pathname === '/api/announce') {
       let ann = null;
       try {

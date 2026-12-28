@@ -1815,6 +1815,45 @@
       } catch (e) { toast(e.message, 'err'); }
       waSafeSave.disabled = false;
     });
+    const updCheck = $('btn-check-update');
+    if (updCheck) updCheck.addEventListener('click', async () => {
+      const txt = $('upd-check-txt');
+      const original = txt ? txt.textContent : '';
+      updCheck.classList.add('busy');
+      if (txt) txt.textContent = 'بيفحص…';
+      let local = '';
+      try { if (window.amirppDesktop && window.amirppDesktop.appVersion) local = (await window.amirppDesktop.appVersion()).version || ''; } catch (e) { /* ignore */ }
+      try {
+        const r = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' });
+        const j = await r.json();
+        const newer = (function (a, b) {
+          const pa = String(a || '0').split('.').map(Number);
+          const pb = String(b || '0').split('.').map(Number);
+          for (let i = 0; i < 3; i++) { if ((pa[i] || 0) > (pb[i] || 0)) return true; if ((pa[i] || 0) < (pb[i] || 0)) return false; }
+          return false;
+        })(j && j.version, local);
+        if (newer) {
+          updCheck.classList.add('new');
+          if (txt) txt.textContent = 'فيه نسخة جديدة ' + j.version + ' — حدّث';
+          toast('فيه نسخة جديدة ' + j.version + ' (اللي عندك ' + (local || '—') + ')', 'ok');
+          showUpdateModal({ version: j.version, notes: j.notes, force: !!j.mandatory });
+          const m = $('modal-update');
+          if (m) m.dataset.version = j.version;
+          // يبدأ التحديث فورًا من غير خطوة زيادة
+          const goBtn = $('upd-now');
+          if (goBtn && window.amirppDesktop && window.amirppDesktop.applyUpdate) setTimeout(() => { try { goBtn.click(); } catch (e) { /* ignore */ } }, 300);
+        } else {
+          updCheck.classList.add('ok');
+          if (txt) txt.textContent = 'انت على أحدث نسخة' + (local ? ' ' + local : '');
+          toast('انت على أحدث نسخة' + (local ? ' (' + local + ')' : ''), 'ok');
+        }
+        setTimeout(() => { updCheck.classList.remove('ok', 'new'); if (txt) txt.textContent = original; }, 6000);
+      } catch (e) {
+        toast('مش قادر أوصل للسيرفر دلوقتي', 'err');
+        if (txt) txt.textContent = original;
+      }
+      updCheck.classList.remove('busy');
+    });
     const refreshBtn = $('btn-refresh');
     if (refreshBtn) refreshBtn.addEventListener('click', refreshAll);
     const doUpd = $('upd-now');

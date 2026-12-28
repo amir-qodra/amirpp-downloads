@@ -916,3 +916,15 @@ body.sb-collapsed{padding-right:52px}
 .card.current{outline:2px solid #16a34a;outline-offset:2px;position:relative}
 .card.current .cur-badge{position:absolute;top:10px;inset-inline-start:10px;background:#16a34a;color:#fff;font-size:10.5px;font-weight:900;padding:3px 8px;border-radius:99px}
 .cur-note{display:block;text-align:center;font-size:11.5px;font-weight:900;color:#15803d;margin-top:8px}
+
+/* زرار التأكد من التحديث — برتقالي فاقع */
+.upd-check{display:inline-flex;align-items:center;gap:7px;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:12.5px;
+  padding:9px 14px;border-radius:11px;color:#1a0d00;background:linear-gradient(180deg,#ff9d2e,#ff7a00);
+  box-shadow:0 6px 16px rgba(255,122,0,.35);transition:transform .12s ease,box-shadow .12s ease}
+.upd-check:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(255,122,0,.45)}
+.upd-check:active{transform:translateY(0)}
+.upd-check svg{width:16px;height:16px}
+.upd-check.busy{opacity:.75;pointer-events:none}
+.upd-check.ok{background:linear-gradient(180deg,#3ddc84,#12b76a);color:#04240f;box-shadow:0 6px 16px rgba(18,183,106,.32)}
+.upd-check.new{background:linear-gradient(180deg,#ff5a5a,#e11d48);color:#fff;box-shadow:0 6px 16px rgba(225,29,72,.35)}
+@media(max-width:760px){.upd-check span{display:none}.upd-check{padding:9px 11px}}
