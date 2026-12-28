@@ -630,6 +630,32 @@ function deskLog(channel, senderId, action, detail) {
   return row;
 }
 
+// بروتوكول amirpp:// — بيسمح للموقع يفتح البرنامج على صفحة حسابات الإعلانات
+function handleProtocolLink(raw) {
+  const s = String(raw || '');
+  if (!s.startsWith('amirpp://')) return;
+  showWindow();
+  const ch = (s.split('/')[2] || 'facebook').replace(/[^a-z]/g, '') || 'facebook';
+  setTimeout(() => openGateway(ch), 600);
+}
+
+if (process.defaultApp) {
+  if (process.argv.length >= 2) app.setAsDefaultProtocolClient('amirpp', process.execPath, [path.resolve(process.argv[1])]);
+} else {
+  app.setAsDefaultProtocolClient('amirpp');
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_e, argv) => {
+    const link = (argv || []).find((a) => String(a).startsWith('amirpp://'));
+    if (link) handleProtocolLink(link);
+    else showWindow();
+  });
+}
+
 function getChanWin(ch, senderId, show) {
   const key = chanKey(ch, senderId);
   let w = chanWins.get(key);
