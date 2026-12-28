@@ -3615,8 +3615,11 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'pp-item';
-        b.innerHTML = (pg.picture ? '<img src="' + String(pg.picture).replace(/"/g, '') + '" alt="">' : '<span class="pp-ph">f</span>') +
-          '<span><b>' + String(pg.name || '') + '</b><small>' + String(pg.id || '') + '</small></span>';
+        const nm = String(pg.name || '').trim();
+        const looksNumeric = /^\d{6,}$/.test(nm) || /^صفحة\s*\d+$/.test(nm);
+        const title = (nm && !looksNumeric) ? nm : 'صفحة بدون اسم';
+        b.innerHTML = (pg.picture ? '<img class="pp-img" src="' + String(pg.picture).replace(/"/g, '') + '" alt="">' : '<span class="pp-ph">f</span>') +
+          '<span class="pp-txt"><b>' + title + '</b><small dir="ltr">' + String(pg.id || '') + '</small></span>';
         b.addEventListener('click', async () => {
           try {
             await api('/connect/pick-page', { method: 'POST', body: { pageId: pg.id, pageName: pg.name } });

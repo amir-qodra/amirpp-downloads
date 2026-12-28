@@ -1000,3 +1000,15 @@ body[data-tier="vip"]::after{box-shadow:inset 0 0 0 2.5px #e6c65c, inset 0 0 22p
 body[data-tier="premium"]::after{box-shadow:inset 0 0 0 2.5px #93b4ea, inset 0 0 20px rgba(147,180,234,.22)}
 body[data-tier="eco"]::after{box-shadow:inset 0 0 0 2.5px #6fcfa0, inset 0 0 20px rgba(111,207,160,.22)}
 body[data-tier="free"]::after{box-shadow:none}
+
+/* نافذة اختيار الصفحة: صفوف مرتّبة، مفيش تراكب */
+#modal-page-pick .modal{max-width:460px;overflow:hidden}
+.pp-list{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;margin:6px 0 4px;padding:2px}
+.pp-item{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:right;border:1px solid #e6ebf3;background:#fff;border-radius:12px;padding:9px 11px;cursor:pointer;font:inherit;line-height:1.2}
+.pp-item:hover{background:#f7faff;border-color:#c7d7f5}
+.pp-item.on{border-color:#12a150;background:#f2fdf7}
+.pp-item .pp-img{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:0 0 auto;border:1px solid #e6ebf3}
+.pp-item .pp-ph{width:34px;height:34px;border-radius:50%;background:#1877f2;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;flex:0 0 auto}
+.pp-item .pp-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.pp-item .pp-txt b{font-size:13.5px;color:#0f172a;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-item .pp-txt small{font-size:11px;color:#64748b}

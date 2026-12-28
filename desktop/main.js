@@ -701,7 +701,7 @@ function chanExec(w, code) {
 
 // كشف الجلسة من الكوكيز: أدق من فحص الـDOM، وبيشتغل قبل ما الصفحة تخلص تحميل
 const SESSION_COOKIE_RE = {
-  whatsapp: /^(wa_web_|WABrowserId|WAWebSite|wa_biz|wajs)/i,
+  whatsapp: /^(wa_web_|WABrowserId|WAWebSite|wa_biz|wajs|wa_|WA_)/i,
   facebook: /^(c_user|xs|datr)$/i,
   instagram: /^(sessionid|ds_user_id|csrftoken)$/i,
 };
@@ -883,6 +883,7 @@ ipcMain.handle('gateway:status', async (_e, payload) => {
       deskLog(ch, 'main', 'session', 'متصل من الكوكيز بدون نافذة (' + cs.cookieNames.join(',') + ')');
       return { ok: true, status: 'connected', pages: [], adAccounts: [], handles: [], via: 'cookies' };
     }
+    deskLog(ch, 'main', 'session', 'مفيش نافذة ومفيش كوكيز معروفة — كل الكوكيز: ' + String(cs.total));
     return { status: 'off' };
   }
   try {
@@ -891,6 +892,7 @@ ipcMain.handle('gateway:status', async (_e, payload) => {
     if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
     else status = res.loggedIn ? 'connected' : 'off';
     if (!res.loggedIn && cs.connected) status = 'connected';
+    deskLog(ch, 'main', 'session', 'فحص البوابة: dom=' + (res.loggedIn ? 'داخل' : 'خارج') + ' كوكيز=' + (cs.connected ? 'موجودة' : 'مفيش') + ' (' + cs.cookieNames.join(',') + ') إجمالي ' + cs.total + ' → ' + status);
     return { ok: true, status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [], via: 'probe' };
   } catch (e) {
     deskLog(ch, 'main', 'pages-fail', 'قراءة حالة البوابة فشلت: ' + String((e && e.message) || e).slice(0, 200));
@@ -908,6 +910,8 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
     (chan.PAGES_URL[ch] || 'https://business.facebook.com/latest/settings/pages'),
     'https://www.facebook.com/pages/?category=your_pages',
     'https://business.facebook.com/settings/pages',
+    'https://business.facebook.com/latest/pages',
+    'https://www.facebook.com/pages/?category=your_pages&ref=bookmarks',
   ];
   let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
   try {
