@@ -6,8 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const LOGIN_URL = {
-  facebook: 'https://business.facebook.com/login',
-  instagram: 'https://business.facebook.com/login',
+  facebook: 'https://business.facebook.com/latest/business_home',
+  instagram: 'https://business.facebook.com/latest/business_home',
   whatsapp: 'https://web.whatsapp.com/',
 };
 
