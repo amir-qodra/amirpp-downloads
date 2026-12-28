@@ -6,6 +6,7 @@
   button{font:inherit;font-weight:700;font-size:13px;padding:8px 14px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;cursor:pointer}
   button.on{background:#22c55e;border-color:#22c55e;color:#06210f}
   #st{margin-inline-start:auto;font-size:12px;color:#94a3b8}
+  #back{background:#22c55e;border-color:#22c55e;color:#06210f;font-size:14px;padding:9px 18px}
   #hint{padding:4px 14px 8px;font-size:11px;color:#94a3b8;background:#0f172a}
 </style></head><body>
 <div id="bar">
@@ -13,6 +14,7 @@
   <button data-ch="instagram">إنستجرام</button>
   <button data-ch="whatsapp">واتساب</button>
   <span id="st">…</span>
+  <button id="back" type="button">↩ العودة للبرنامج</button>
 </div>
 <div id="hint">سجّل الدخول هنا جوه البوابة، والجلسة بتتحفظ جوه البرنامج. البوابة دي هي اللي البرنامج بيستخدمها في الإرسال.</div>
 <script>
@@ -26,6 +28,12 @@
     setTimeout(poll, 2500);
   }
   btns.forEach(b=> b.addEventListener('click', ()=> pick(b.dataset.ch)));
+  async function goBack(){
+    try { await window.amirppDesktop.gatewayClose(); } catch(e) {}
+    try { window.close(); } catch(e) {}
+  }
+  document.getElementById('back').addEventListener('click', goBack);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') goBack(); });
   async function poll(){
     const on = btns.find(b=>b.classList.contains('on'));
     const ch = on ? on.dataset.ch : 'facebook';

@@ -1879,6 +1879,13 @@
         else if (st.phase === 'error') setUpdateProgress(0, 'التحديث ماقدرش يكمل: ' + (st.error || ''));
       });
     }
+    if (window.amirppDesktop && window.amirppDesktop.onGatewayClosed) {
+      window.amirppDesktop.onGatewayClosed(() => {
+        ['modal-connect', 'modal-page-pick'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });
+        try { renderAccounts(); } catch (e) { /* ignore */ }
+        toast('رجعت للبرنامج', 'ok');
+      });
+    }
     if (window.amirppDesktop && window.amirppDesktop.appVersion) {
       window.amirppDesktop.appVersion().then(async (v) => {
         const local = (v && v.version) || '';

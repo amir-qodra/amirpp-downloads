@@ -770,7 +770,11 @@ function openGateway(ch) {
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
     });
     gatewayWin.loadFile(path.join(__dirname, 'gateway.html'));
-    gatewayWin.on('closed', () => { gatewayWin = null; gatewayView = null; });
+    gatewayWin.on('closed', () => {
+      gatewayWin = null;
+      gatewayView = null;
+      try { if (win && !win.isDestroyed()) { win.webContents.send('gateway:closed'); win.show(); win.focus(); } } catch (e) { /* ignore */ }
+    });
     gatewayWin.webContents.on('did-finish-load', () => gwAttach(ch || gatewayCh));
   } else {
     gatewayWin.show();
@@ -788,6 +792,14 @@ ipcMain.handle('gateway:open', async (_e, payload) => {
     deskLog(ch, 'main', 'fail', 'بوابة الربط فشلت: ' + String((err && err.message) || err) + ' | ' + String((err && err.stack) || '').slice(0, 300));
     return { ok: false, error: String((err && err.message) || err) };
   }
+});
+
+ipcMain.handle('gateway:close', async () => {
+  try {
+    if (gatewayWin && !gatewayWin.isDestroyed()) gatewayWin.close();
+    if (win && !win.isDestroyed()) { win.show(); win.focus(); }
+  } catch (e) { /* ignore */ }
+  return { ok: true };
 });
 
 ipcMain.handle('gateway:tab', async (_e, payload) => {
