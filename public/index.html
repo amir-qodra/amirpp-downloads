@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>AMIR-pp-sender</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0b1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Amir++ Sender">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push((e.message||"")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){window.__errs.push("rej:"+((e.reason&&e.reason.message)||e.reason))});</script>
+<link rel="stylesheet" href="styles.css?v=0eb190f249">
+</head>
+<body>
+<div id="boot-splash" style="position:fixed;inset:0;z-index:99999;background:#0b1220;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">
+  <img id="splash-logo" src="/icon-192.png" alt="Amir++ Sender" style="width:72px;height:72px;border-radius:18px;object-fit:contain">
+  <div style="color:#e2e8f0;font-family:inherit;font-weight:800;font-size:15px">Amir++ Sender</div>
+  <div style="color:#64748b;font-size:12px">بنجهّز حسابك…</div>
+</div>
+<a class="btn small primary download-top" id="btn-download-top" href="/download" target="_blank" rel="noopener">تنزيل البرنامج</a>
+
+<!-- ================= تسجيل الدخول ================= -->
+
+
+
+<div class="modal-backdrop hidden" id="modal-page-pick">
+  <div class="modal app-choice page-pick">
+    <h3 class="ac-title">اختار الصفحة اللي هتبعت منها</h3>
+    <p class="ac-sub">حسابك مدير أكتر من صفحة — اختار صفحة واحدة للحملات.</p>
+    <div id="pp-list" class="pp-list"></div>
+    <div class="ac-actions">
+      <button class="btn ghost lg" id="pp-cancel" type="button">العودة</button>
+    </div>
+    <div class="ac-hint tiny muted" id="pp-hint"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="modal-connect">
+  <div class="modal app-choice connect-modal">
+    <div class="ac-logo"><img src="/logo-badge.png" alt="Amir++ Sender"></div>
+    <h3 class="ac-title" id="cn-title">ربط القناة</h3>
+    <p class="ac-sub" id="cn-sub">فتحنا تاب فيه صفحة تسجيل الدخول.</p>
+    <ol class="cn-steps">
+      <li>سجّل دخولك في التاب اللي اتفتح</li>
+      <li>وافق على الصلاحيات المطلوبة</li>
+      <li>ارجع هنا — الحساب بيتسجل لوحده</li>
+    </ol>
+    <div class="cn-field" id="cn-field">
+      <label class="tiny muted" id="cn-label">اسم الصفحة / الحساب</label>
+      <input id="cn-name" class="input" type="text" placeholder="اكتب الاسم هنا">
+    </div>
+    <div class="ac-actions">
+      <button class="btn primary lg" id="cn-confirm" type="button">أكد الربط</button>
+      <button class="btn ghost lg" id="cn-reopen" type="button">افتح التاب تاني</button>
+      <button class="btn ghost lg" id="cn-back" type="button">العودة</button>
+    </div>
+    <div class="ac-hint tiny muted" id="cn-hint">مستني الربط…</div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="modal-app-choice">
+  <div class="modal app-choice">
+    <div class="ac-logo"><img src="/logo-badge.png" alt="Amir++ Sender"></div>
+    <h3 class="ac-title" id="ac-title">افتح البرنامج على جهازك</h3>
+    <p class="ac-sub" id="ac-sub">تقدر تفتح نسخة الويندوز المثبتة عندك على طول، أو تنزّلها لو لسه مفيش.</p>
+    <div class="ac-actions">
+      <button class="btn primary lg" id="ac-open" type="button">فتح البرنامج</button>
+      <a class="btn ghost lg" id="ac-dl" href="/download">تحميل البرنامج</a>
+      <button class="btn ghost lg" id="ac-back" type="button">العودة</button>
+    </div>
+    <div class="ac-hint tiny muted" id="ac-hint"></div>
+  </div>
+</div>
+<section id="view-login" class="view login-view">
+  <div class="auth-layout">
+  <div class="login-card">
+    <h1>تسجيل الدخول</h1>
+    <p class="muted">ادخل بحسابك عشان توصل لحملاتك وإحصائياتك.</p>
+    <form id="login-form" autocomplete="on">
+      <label class="field">اسم المستخدم
+        <input id="login-user" name="username" autocomplete="username" required>
+      </label>
+      <label class="field">كلمة السر
+        <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="row gap tiny remember-row">
+        <input type="checkbox" id="login-remember" checked>
+        <span>حفظ تسجيل الدخول على الجهاز ده <span class="muted">(الجلسة تفضل مفتوحة)</span></span>
+      </label>
+      <div id="login-error" class="error hidden"></div>
+      <button class="btn primary lg block" type="submit" id="login-submit">دخول</button>
+    </form>
+    <p class="tiny muted center"><a href="#" id="forgot-link">نسيت كلمة السر؟</a></p>
+    <p class="tiny muted center"><a href="#" id="login-forget">امسح بيانات الدخول المحفوظة من الجهاز</a></p>
+    <p class="tiny muted center" id="login-switch">مفيش حساب؟ <a href="#" id="go-signup">اعمل حساب جديد</a> — أول ٢٠٠ رسالة مجانية</p>
+
+    <form id="signup-form" class="hidden" autocomplete="on">
+      <label class="field">الاسم بالكامل
+        <input id="signup-name" autocomplete="name" required>
+      </label>
+      <label class="field">رقم الموبايل
+        <input id="signup-phone" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" required>
+      </label>
+      <label class="field">كلمة السر
+        <input id="signup-pass" type="password" autocomplete="new-password" required>
+      </label>
+      <label class="field">كود الدعوة (اختياري)
+        <input id="signup-ref" placeholder="مثال: TUFLJSBA" autocomplete="off">
+      </label>
+      <label class="row gap tiny" style="align-items:flex-start">
+        <input type="checkbox" id="signup-terms">
+        <span>أوافق على <a href="#" id="terms-link"><b>اتفاقية الاستخدام وإخلاء المسؤولية</b></a> وأقر بأني المسؤول الوحيد عن الرسائل والقوايم، وممنوع نسخ البرنامج أو إعادة بيعه.</span>
+      </label>
+      <div id="signup-error" class="error hidden"></div>
+      <button class="btn primary lg block" type="submit" id="signup-submit">إنشاء الحساب</button>
+      <p class="tiny muted center">بالتسجيل بتبدأ بـ ٢٠٠ رسالة مجانية، ورقم الموبايل بيبقى حسابك ومش يتكرر.</p>
+      <p class="tiny muted center"><a href="#" id="go-login">رجوع لتسجيل الدخول</a></p>
+    </form>
+  </div>
+  <div class="brand-panel">
+    <img src="/logo-badge.png" alt="Amir++ Sender" class="brand-icon">
+    <div class="svc-stage">
+      <div class="svc"><div class="ico"><svg viewBox="0 0 48 48" class="svc-ico"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00B2FF"/><stop offset="1" stop-color="#006AFF"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#mg)"/><path d="M24 11c-7.3 0-13 5.4-13 12.4 0 3.9 1.9 7.4 4.9 9.7v5l4.5-2.5c1.1.3 2.3.5 3.6.5 7.3 0 13-5.4 13-12.4S31.3 11 24 11zm1.3 16.6l-3.3-3.5-6.4 3.5 7-7.4 3.4 3.5 6.3-3.5-7 7.4z" fill="#fff"/></svg></div><div class="t">إرسال جماعي على ماسنجر</div><div class="d">ابعت لكل عملائك من صفحتك مرة واحدة</div></div>
+      <div class="svc"><div class="ico"><svg viewBox="0 0 48 48" class="svc-ico"><defs><linearGradient id="ig" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".5" stop-color="#D62976"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="12" fill="url(#ig)"/><rect x="12" y="12" width="24" height="24" rx="7" fill="none" stroke="#fff" stroke-width="3"/><circle cx="24" cy="24" r="6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="32.5" cy="15.5" r="1.8" fill="#fff"/></svg></div><div class="t">انستجرام</div><div class="d">حملات على الانستجرام بنفس الطريقة</div></div>
+      <div class="svc"><div class="ico"><svg viewBox="0 0 48 48" class="svc-ico"><circle cx="24" cy="24" r="22" fill="#25D366"/><path d="M33 27.5c-.5-.3-3-1.5-3.5-1.7-.5-.2-.8-.3-1.2.3-.3.5-1.3 1.7-1.6 2-.3.3-.6.3-1.1.1-1.5-.7-2.6-1.3-3.6-2.9-.3-.5 0-.7.2-1 .2-.2.5-.6.7-.9.2-.3.3-.5.5-.8.2-.3.1-.6 0-.9-.1-.3-1.1-2.7-1.5-3.7-.4-.9-.8-.8-1.1-.8h-1c-.3 0-.9.1-1.3.6-.5.5-1.7 1.7-1.7 4s1.7 4.6 2 4.9c.3.3 3.4 5.2 8.2 7.3 3 1.3 4.2 1.4 5.7 1.2.9-.1 2.8-1.1 3.2-2.2.4-1.1.4-2 .3-2.2-.1-.2-.4-.3-.9-.5z" fill="#fff"/></svg></div><div class="t">واتساب</div><div class="d">رسايل واتساب من المتصفح بوتيرة آمنة</div></div>
+      <div class="svc"><div class="ico"><svg viewBox="0 0 48 48" class="svc-ico"><rect x="2" y="2" width="44" height="44" rx="12" fill="#149447"/><path d="M14 20h5l9-6v20l-9-6h-5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z" fill="#fff"/><path d="M32 18c2 2 2 10 0 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg></div><div class="t">حملات ذكية</div><div class="d">أكتر من صيغة نص وتوزيع تلقائي</div></div>
+      <div class="svc"><div class="ico"><svg viewBox="0 0 48 48" class="svc-ico"><rect x="2" y="2" width="44" height="44" rx="12" fill="#0e7a3a"/><path d="M16 14v10a8 8 0 0 0 16 0V14h-5v10a3 3 0 0 1-6 0V14z" fill="#fff"/><rect x="16" y="14" width="5" height="6" fill="#f0c96a"/><rect x="27" y="14" width="5" height="6" fill="#f0c96a"/></svg></div><div class="t">سحب العملاء</div><div class="d">اسحب الأسماء من محادثاتك في ثانية</div></div>
+      <div class="svc"><div class="ico"><svg viewBox="0 0 48 48" class="svc-ico"><rect x="2" y="2" width="44" height="44" rx="12" fill="#149447"/><rect x="13" y="26" width="5" height="10" fill="#fff"/><rect x="21.5" y="18" width="5" height="18" fill="#fff"/><rect x="30" y="22" width="5" height="14" fill="#fff"/></svg></div><div class="t">تقارير وإحصائيات</div><div class="d">شوف كل رسالة وصلت ولا لأ</div></div>
+    </div>
+    <a class="brand-dl" href="/download">لتحميل البرنامج من هنا</a>
+  </div>
+  </div>
+</section>
+
+<!-- ================= البرنامج ================= -->
+<section id="view-app" class="view app-view hidden">
+  <div id="announce-bar" class="announce-bar hidden">
+    <span class="an-ico" id="announce-icon-el">📣</span>
+    <span id="announce-text" class="an-text"></span>
+    <a id="announce-link" class="an-link hidden" href="#" target="_blank" rel="noopener">شوف الإعلان ↗</a>
+    <button id="announce-del-all" class="an-del hidden" type="button" title="يشيل الإعلان من عند كل المستخدمين">حذف الإعلان للكل</button>
+    <button id="announce-close" class="an-close" title="قفل الإعلان — يشيله عندك انت بس">×</button>
+  </div>
+  <header class="topbar">
+    <div class="crumb">الرئيسية / <b id="tb-crumb">الحملات</b></div>
+    <div class="tb-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/></svg><span>بحث سريع…</span></div>
+    <button class="plan-chip free" id="plan-chip" type="button" title="حالة الاشتراك — اضغط للترقية">مجاني</button>
+    <div class="top-actions"><button class="icon-btn sb-mobile" id="btn-menu" type="button" title="القائمة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="icon-btn" id="btn-refresh" type="button" title="تحديث البيانات من السيرفر"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 5.6"/><path d="M20 5.5v6h-6"/></svg></button>
+      <a class="icon-btn app-dl" href="/download" title="تحميل التطبيق"><img src="/app-icon.png" alt="Amir++ Sender" width="24" height="24"></a>
+      <button class="icon-btn bell" id="btn-notif" type="button" title="إشعارات الرسائل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 4 1.5 5.5 1.5 5.5H5s1.5-1.5 1.5-5.5z"/><path d="M10 18.5a2 2 0 0 0 4 0"/></svg><span class="nbadge hidden" id="notif-count">0</span></button>
+    </div>
+  </header>
+
+
+<div class="notif-panel hidden" id="notif-panel">
+  <div class="np-head"><b>إشعارات الرسائل</b><button id="notif-read-all" type="button">تعليم الكل كمقروء</button></div>
+  <div class="np-list" id="notif-list"></div>
+  <div class="np-foot"><button class="np-push" id="btn-push" type="button">تشغيل إشعارات النظام</button><span class="np-hint">بتوصل من القنوات المربوطة</span></div>
+</div>
+
+<div class="modal-backdrop hidden" id="modal-conv">
+  <div class="modal conv-modal">
+    <div class="cm-head"><span class="ac-ico" id="conv-ico"></span><div><b id="conv-name">—</b><small id="conv-ch">—</small></div><button class="cm-x" id="conv-close" type="button" title="قفل">×</button></div>
+    <div class="cm-body" id="conv-body"></div>
+    <div class="cm-reply"><input id="conv-input" placeholder="اكتب رد…"><button id="conv-send" type="button">إرسال</button></div>
+    <div class="cm-note">الرد بيتسجل هنا لحد ما يتم تفعيل الإرسال الحقيقي على القناة.</div>
+  </div>
+</div>
+
+  <div class="app-tabs" id="app-tabs">
+    <button class="atab t-gate on" id="tab-gate" type="button"><span class="atab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5c3.4 2 5.3 5.4 5.3 9.3 0 1.9-.4 3.3-.9 4.3l-4.4 2.9-4.4-2.9c-.5-1-.9-2.4-.9-4.3 0-3.9 1.9-7.3 5.3-9.3z"/><circle cx="12" cy="10" r="1.7"/><path d="M9.2 18.6 7.4 21.5M14.8 18.6l1.8 2.9"/></svg></span><span class="atab-tx">الحملات</span></button>
+    <button class="atab t-acc" id="tab-acc" type="button"><span class="atab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 13.2a4.6 4.6 0 0 0 6.9.5l1.9-1.9a4.6 4.6 0 0 0-6.5-6.5l-1 1"/><path d="M13.8 10.8a4.6 4.6 0 0 0-6.9-.5l-1.9 1.9a4.6 4.6 0 0 0 6.5 6.5l1-1"/></svg></span><span class="atab-tx">حسابات الإعلانات</span></button>
+    <button class="atab t-new" id="tab-new" type="button"><span class="atab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="atab-tx">حملة جديدة</span></button>
+  </div>
+
+  <section class="pane" id="pane-gateway">
+    <div class="stats gate-stats" id="gate-stats">
+      <div class="stat"><div class="num" id="gs-remaining">—</div><div class="lbl">الرسائل المتبقية</div></div>
+      <div class="stat"><div class="num" id="gs-sent">—</div><div class="lbl">اتبعت</div></div>
+      <div class="stat"><div class="num" id="gs-reply">—</div><div class="lbl">ردود</div></div>
+      <div class="stat"><div class="num" id="gs-running">—</div><div class="lbl">حملات شغالة</div></div>
+    </div>
+    <div class="gate-wrap">
+      <div class="card gate-main">
+        <div class="card-head">
+          <h2>حملاتي</h2>
+          <button class="btn primary" id="gate-new" type="button">＋ حملة جديدة</button>
+        </div>
+        <p class="wiz-hint">دوس على أي حملة عشان تفتحها وتوقفها أو تشغّلها. الأيقونات تحت اسم الحملة بتوريك البرامج اللي شغالة عليها.</p>
+        <div id="gate-list" class="gate-list"></div>
+      </div>
+      <div class="gate-phone">
+        <div class="phone-mock">
+          <div class="pm-top"><span class="pm-avatar" id="pm-avatar">A</span><span id="pm-name">Amir++ Sender</span></div>
+          <div class="pm-body"><div class="pm-bubble" id="gate-phone-text">اكتب إعلانك وشوفه هنا…</div></div>
+          <div class="pm-input">اكتب رسالة…</div>
+        </div>
+        <div class="tiny muted center">معاينة الإعلان</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane hidden" id="pane-accounts">
+    <div class="card">
+      <div class="card-head"><h2>حسابات الإعلانات</h2><span class="pill" id="acc-count">0 متصل</span></div>
+      <p class="wiz-hint">سجّل دخول الحسابات اللي هتعمل بيها إعلانات. الجلسة بتتحفظ، وبعد كده أي حملة على القناة دي تشتغل علطول من غير ما تدخل تاني.</p>
+      <div class="acc-grid" id="acc-grid"></div>
+    </div>
+  </section>
+
+  <div id="plan-banner" class="plan-banner hidden">
+    <div><b>الاشتراك انتهى</b> — رسايلك مش هتتبعت لحد ما تجدد. رصيدك محفوظ.</div>
+    <a class="btn primary small" id="plan-renew" href="/buy">جدّد الاشتراك</a>
+  </div>
+  <div id="net-banner" class="net-banner hidden">الاتصال بالسيرفر اتقطع — الإرسال شغال عندنا على السيرفر ومش بيتأثر. أول ما الاتصال يرجع هيتحدّث العرض لوحده.</div>
+
+  <div class="card invite-card" id="invite-card">
+    <div class="card-head"><h2>🎁 ادعُ صديق — واكسبوا الاتنين</h2><span class="pill" id="invite-reward">+١٠٠ لك · +٢٠٠ لصاحبك · +٥٠٠ لما يشترك</span></div>
+    <p class="invite-line">صاحبك يسجل بكودك: <b>هو ياخد ٢٠٠ هدية (إجمالي ٤٠٠ مع الـ٢٠٠ المجانية)</b> و<b>انت تاخد ١٠٠ رسالة</b> على طول — و<b>لما يشترك تاخد ٥٠٠ كمان</b>.</p>
+    <div class="invite-big">
+      <div class="ib-label">كود الدعوة</div>
+      <div class="ib-code" id="invite-code">—</div>
+      <button class="btn small primary" id="invite-copy-code" type="button">انسخ الكود</button>
+    </div>
+    <div class="invite-link-row">
+      <input id="invite-link" readonly class="invite-link-input">
+      <button class="btn small ghost" id="invite-copy" type="button">نسخ اللينك</button>
+    </div>
+    <div class="row end"><span class="tiny muted" id="invite-stats"></span></div>
+  </div>
+
+  <div class="card welcome-card" id="welcome-card">
+    <div class="card-head">
+      <h2 id="welcome-title">أهلًا</h2>
+      <button class="btn small" id="btn-notes">الملاحظات <span class="dot-badge" id="notes-count">0</span></button>
+    </div>
+    <p class="muted tiny" id="welcome-sub">جاري تحميل الرسايل المستنية…</p>
+    <div id="notes-list" class="notes-list hidden"></div>
+    <div class="row end hidden" id="notes-actions">
+      <button class="btn small ghost" id="btn-notes-export">تصدير CSV</button>
+      <button class="btn small ghost" id="btn-notes-add">+ ملاحظة يدويًا</button>
+      <button class="btn small primary" id="btn-collect">سحب من القنوات</button>
+    </div>
+  </div>
+
+  <div class="card wa-card" id="wa-card">
+    <div class="card-head">
+      <h2>سحب عملاء واتساب</h2>
+      <span class="pill" id="wa-state">بيتحقق…</span>
+    </div>
+    <p class="tiny muted">بيسحب كل محادثاتك من واتساب ويب — الرقم والاسم وآخر رسالة وعدد الرسايل — ويحفظهم هنا. قراءة فقط: مفيش أي إرسال، وفيه تأخير بين كل محادثة والتانية.</p>
+    <div class="row gap wrap">
+      <button class="btn small primary" id="wa-scan-fast">سحب سريع (القايمة)</button>
+      <button class="btn small" id="wa-scan-deep">سحب كامل + عدد الرسايل</button>
+      <button class="btn small ghost" id="wa-export">تصدير CSV / Excel</button>
+      <button class="btn small ghost" id="wa-use">استخدام أرقام واتساب في حملة</button>
+    </div>
+    <div class="wa-progress hidden" id="wa-progress">
+      <div class="wa-bar"><span id="wa-bar-fill"></span></div>
+      <div class="tiny muted" id="wa-status"></div>
+    </div>
+    <div class="tiny muted" id="wa-stats"></div>
+  </div>
+
+  
+
+<div class="copyright">Amir++ Sender © 2026 — كل الحقوق محفوظة · <a href="#" id="copyright-link">اتفاقية الاستخدام</a></div>
+
+  <main class="layout">
+    <div class="col-form">
+
+      <div class="card wiz" id="wiz">
+        <div class="wiz-steps" id="wiz-steps">
+          <span class="wstep on" data-step="1"><b>١</b> نص الإعلان</span>
+          <span class="wstep" data-step="2"><b>٢</b> القنوات</span>
+          <span class="wstep" data-step="3"><b>٣</b> العملاء</span>
+          <span class="wstep" data-step="4"><b>٤</b> مراجعة وابدأ</span>
+        </div>
+
+        <section class="wpane" data-pane="1">
+          <h2>١) نص الإعلان</h2>
+          <p class="wiz-hint">اكتب الرسالة اللي هتوصل للعميل، أو اختار قالب جاهز وعدّله. مثال: «أهلاً {الاسم} 👋 عندنا عرض جديد…»</p>
+          <div class="tpl-row" id="tpl-row"></div>
+          <div id="wiz-slot-1"></div>
+        </section>
+
+        <section class="wpane hidden" data-pane="2">
+          <h2>٢) القنوات</h2>
+          <p class="wiz-hint">اختار الإعلان يتبعت فين. تقدر تختار أكتر من قناة — <b>* لازم قناة واحدة على الأقل</b>.</p>
+          <div id="wiz-slot-2"></div>
+        </section>
+
+        <section class="wpane hidden" data-pane="3">
+          <h2>٣) العملاء</h2>
+          <p class="wiz-hint">استورد قايمة (اسم في كل سطر) أو اختار من اللي دفعوا قبل كده — <b>* لازم عميل واحد على الأقل</b>.</p>
+          <div class="row gap wrap" style="margin-bottom:10px">
+            <button class="btn small" id="wiz-payers" type="button">اختار من الدافعين</button>
+            <span class="tiny muted" id="wiz-payers-msg"></span>
+          </div>
+          <div id="wiz-slot-3"></div>
+        </section>
+
+        <section class="wpane hidden" data-pane="4">
+          <h2>٤) مراجعة وابدأ</h2>
+          <p class="wiz-hint">شوف الملخص ده وبعدين دوس «ابدأ الإعلان».</p>
+          <div class="wiz-sum" id="wiz-summary"></div>
+          <div id="wiz-slot-4"></div>
+        </section>
+
+        <details class="wiz-adv" id="wiz-adv">
+          <summary>⚙️ إعدادات متقدمة (مقفولة)</summary>
+          <p class="wiz-hint">مش محتاج تفتحها في أول حملة — كل حاجة ليها قيمة افتراضية شغالة.</p>
+          <div id="wiz-slot-adv"></div>
+        </details>
+
+        <div class="wiz-foot">
+          <button class="btn ghost" id="wiz-prev" type="button">السابق</button>
+          <span class="tiny muted" id="wiz-pos">خطوة ١ من ٤</span>
+          <button class="btn primary lg" id="wiz-next" type="button">التالي</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>الحملة</h2>
+          <span class="muted tiny">كل حملة بيحفظ رسائله وصوره لوحده</span>
+        </div>
+        <div class="grid-2">
+          <label class="field">اسم الحملة *
+            <input id="scenario-name" placeholder="مثال: عرض مركز قدرة">
+          </label>
+          <label class="field">الحملات
+            <select id="scenario-select"></select>
+          </label>
+        </div>
+        <div class="row end">
+          <button class="btn primary" id="btn-add-scenario">+ إضافة حملة</button>
+          <button class="btn" id="btn-save-scenario">حفظ</button>
+          <button class="btn danger-ghost" id="btn-delete-scenario">حذف الحملة</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>رسايل الكامبين</h2>
+          <span class="pill green" id="pool-count">0 رسالة</span>
+        </div>
+        <textarea id="msg-text" rows="5" placeholder="اكتب رسالة الحملة… اكتب {الاسم} عشان يتحول لاسم العميل"></textarea>
+        <div class="emoji-bar" id="emoji-bar"></div>
+        <div class="row between wrap tiny muted">
+          <span>استخدم <code>{الاسم}</code> لاسم العميل، و<code>{الصفحة}</code> لاسم صفحتك.</span>
+          <button class="btn tiny-btn" id="btn-clear-emoji">مسح الإيموجي</button>
+        </div>
+
+        <div class="subhead">
+          <h3>رسايل إضافية (Spin)</h3>
+          <button class="btn small" id="btn-add-spin">+ إضافة رسالة</button>
+        </div>
+        <div id="spin-list" class="spin-list"></div>
+        <p class="tiny muted">الكامبين بيوزّع الرسايل عشوائيًا من غير تكرار: كل عميل بياخد رسالة مختلفة، ومفيش رسالة بتتكرر قبل ما كل الرسايل تخلص.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>الصور والفيديو</h2></div>
+        <div class="row wrap gap">
+          <label class="field grow">رابط صورة
+            <input id="image-url" placeholder="https://example.com/offer.jpg">
+          </label>
+          <button class="btn small" id="btn-apply-image-url">تطبيق</button>
+          <button class="btn small" id="btn-upload-image">رفع من الجهاز</button>
+          <input type="file" id="image-file" accept="image/*" hidden>
+        </div>
+        <div id="image-preview" class="media-preview hidden"></div>
+
+        <div class="subhead"><h3>صور مخصصة لكل عميل</h3>
+          <button class="btn small" id="btn-add-custom-image">+ صورة</button>
+          <input type="file" id="custom-image-file" accept="image/*" hidden>
+        </div>
+        <div id="custom-images" class="custom-grid"></div>
+
+        <div class="subhead"><h3>فيديو</h3>
+          <button class="btn small" id="btn-upload-video">رفع فيديو</button>
+          <input type="file" id="video-file" accept="video/*" hidden>
+        </div>
+        <div id="video-preview" class="media-preview hidden"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>العملاء</h2>
+          <span class="pill" id="contacts-count">0 عميل</span>
+        </div>
+        <p class="tiny muted">المرحلة الحالية محاكاة: القايمة تجريبية ومفيش أي اتصال بفيسبوك. الاستيراد بيقبل اسم في كل سطر أو CSV (اسم,رقم).</p>
+        <div class="row gap">
+          <button class="btn small" id="btn-import">استيراد قايمة</button>
+          <button class="btn small ghost" id="btn-demo">قايمة تجريبية</button>
+          <button class="btn small ghost" id="btn-clear-contacts">مسح القايمة</button>
+        </div>
+        <div id="contacts-list" class="contacts"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>إعدادات الإرسال</h2>
+          <span class="muted tiny">المدة بين كل رسالة والتانية</span>
+        </div>
+        <div class="grid-2">
+          <label class="field">أقل مدة (ثانية)
+            <input id="interval-min" inputmode="numeric" value="8">
+          </label>
+          <label class="field">أكتر مدة (ثانية)
+            <input id="interval-max" inputmode="numeric" value="20">
+          </label>
+        </div>
+        <p class="tiny muted">الإرسال بيقع في وقت عشوائي بين الرقمين، والأرقام بتتطبق زي ما كتبتها (عربي أو إنجليزي).</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>قناة الإرسال</h2>
+          <span class="pill" id="channel-current">ماسنجر</span>
+        </div>
+        <div id="channel-list" class="channel-list"></div>
+        <div id="wa-warning" class="wa-warning hidden">
+          <div class="wa-warn-title">⚠️ تحذير استخدام واتساب</div>
+          <p class="wa-warn-text">في حال استخدام الرسايل في اعلان وتساب بشكل مبالغ فيه لليوم الواحد قد يتم حظر حسابك بالرجاء تفعيل زر الاستخدام الامن لتفادي الحظر</p>
+          <div class="row wrap" style="align-items:center;gap:10px">
+            <button class="btn small primary" id="btn-safe-mode">تفعيل الاستخدام الآمن</button>
+            <span class="tiny muted" id="safe-state"></span>
+          </div>
+          <div class="grid-2" style="margin-top:12px">
+            <label class="field">حدّك اليومي لرسايل واتساب<input id="my-wa-limit" type="number" min="10" max="5000" dir="ltr"></label>
+            <label class="field">المدة بين الرسايل (ثانية)<input id="my-wa-interval" type="number" min="10" max="3600" dir="ltr"></label>
+          </div>
+          <div class="row end"><button class="btn small ghost" id="my-wa-save">حفظ إعداداتي</button><span class="tiny muted" id="my-wa-status"></span></div>
+        </div>
+        <p class="tiny muted">الإرسال بيتم بموافقتك وإنت المسؤول عن محتواه وقوايم مستقبليه.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>أرقام واتساب</h2>
+          <span class="pill" id="senders-count">0 رقم</span>
+        </div>
+        <p class="tiny muted">تقدر تضيف أكتر من رقم تحت نفس الحساب. الحملة بتوزّع العملاء على الأرقام المتاحة، وكل رقم له حدوده وتسخينه وحالته. لو رقم اتوقف، الحملة تكمّل على الباقي.</p>
+        <div class="row wrap gap">
+          <input id="sender-phone" class="tiny-input" inputmode="numeric" placeholder="رقم واتساب (مثال 01012345678)">
+          <input id="sender-label" class="tiny-input" placeholder="اسم الرقم (اختياري)">
+          <button class="btn small primary" id="sender-add">إضافة رقم</button>
+        </div>
+        <div id="senders-list" class="senders"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>الصفحة المرتبطة</h2>
+          <span class="pill" id="page-pill">مش مربوطة</span>
+        </div>
+        <div class="row wrap gap">
+          <input id="page-ref" class="grow tiny-input" placeholder="آي دي الصفحة أو حساب انستجرام أو رقم واتساب">
+          <button class="btn small primary" id="page-connect">ربط</button>
+        </div>
+        <div id="page-note" class="tiny muted" style="margin-top:8px">التجربة المجانية (٢٠٠ رسالة) مربوطة بالصفحة نفسها — لو نفس الصفحة اتربطت بحساب تاني، التشغيل بيتوقف.</div>
+        <div id="page-blocked" class="guard-alert hidden"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>حماية الحساب</h2>
+          <span class="pill" id="guard-status">آمن</span>
+        </div>
+        <div class="guard-grid">
+          <div class="guard-item"><div class="guard-num" id="guard-day">0/0</div><div class="tiny muted">مستخدم النهارده / الحد اليومي</div></div>
+          <div class="guard-item"><div class="guard-num" id="guard-hour">0/0</div><div class="tiny muted">مستخدم آخر ساعة / الحد بالساعة</div></div>
+          <div class="guard-item"><div class="guard-num" id="guard-warm">—</div><div class="tiny muted">تسخين الحساب (warm-up)</div></div>
+          <div class="guard-item"><div class="guard-num" id="guard-blocked">0</div><div class="tiny muted">قائمة المنع (opt-out)</div></div>
+        </div>
+        <div id="guard-cooldown" class="guard-alert hidden"></div>
+        <div class="row wrap gap" style="margin-top:10px">
+          <label class="row gap tiny"><input type="checkbox" id="guard-optin"> أبعت بس للناس اللي كلّمت الصفحة الأول</label>
+          <input id="guard-block-input" class="tiny-input" placeholder="اسم أو رقم للمنع">
+          <button class="btn small ghost" id="guard-block-add">منع</button>
+        </div>
+        <div id="guard-log" class="guard-log tiny muted"></div>
+        <p class="tiny muted">الحماية بتشتغل على السيرفر: إيقاف تلقائي عند أي تحذير أو نسبة فشل عالية، تهدئة ٢٤ ساعة، حد لكل عميل مرة كل ٢٤ ساعة، ومنع اللينكات في أول رسالة.</p>
+      </div>
+
+      <div class="card send-card">
+        <div class="row between wrap gap">
+          <div class="row gap">
+            <button class="btn" id="btn-test">إرسال تجريبي</button>
+            <button class="btn primary lg" id="btn-send">إرسال الآن ▶</button>
+            <button class="btn danger-ghost hidden" id="btn-stop">إيقاف الحملة</button>
+            <button class="btn primary hidden" id="btn-resume">تشغيل الحملة ▶</button>
+          </div>
+          <span class="muted tiny" id="send-hint">هيتبعت لـ 0 عميل</span>
+        </div>
+        <div class="monitor hidden" id="monitor">
+          <div class="row between wrap">
+            <span class="monitor-status" id="monitor-status">جاري الإرسال…</span>
+            <span class="tiny muted" id="monitor-count">0 / 0</span>
+          </div>
+          <div class="progress"><div class="bar" id="monitor-bar"></div></div>
+          <div id="monitor-senders" class="monitor-senders hidden"></div>
+          <div class="tiny muted" id="monitor-note">الإرسال شغال على السيرفر — تقدر تقفل الشاشة أو تقفل الصفحة وهو بيكمل.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>الإحصائيات</h2>
+          <span class="muted tiny" id="run-status"></span>
+        </div>
+        <div class="stats" id="stats-cards"></div>
+        <div class="subhead">
+          <h3>سجل الإرسال</h3>
+          <div class="row gap">
+            <input id="log-filter" class="tiny-input" placeholder="فلترة بالاسم">
+            <button class="btn small ghost" id="btn-export">تصدير CSV</button>
+          </div>
+        </div>
+        <div class="log-wrap">
+          <table class="log">
+            <thead><tr><th>الوقت</th><th>العميل</th><th>الحالة</th><th>ملاحظة</th></tr></thead>
+            <tbody id="log-body"></tbody>
+          </table>
+          <div class="empty" id="log-empty">مفيش إرسال لسه.</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="col-preview">
+      <div class="phone">
+        <div class="phone-top">
+          <span class="avatar sm" id="pv-avatar">؟</span>
+          <div>
+            <div class="ph-name" id="pv-name">اسم الصفحة</div>
+            <div class="ph-status">Messenger · متصل</div>
+          </div>
+        </div>
+        <div class="phone-body">
+          <div class="bubble">
+            <div class="bubble-img hidden" id="pv-img"></div>
+            <div class="bubble-text" id="pv-text">اكتب رسالتك وهتظهر هنا زي ما العميل هيشوفها.</div>
+            <div class="bubble-time" id="pv-time">الآن</div>
+          </div>
+        </div>
+        <div class="phone-input"><span>اكتب رسالة…</span><span class="send-ico">➤</span></div>
+      </div>
+      <p class="tiny muted center">معاينة حية على الموبايل</p>
+      <div class="preview-note">وضع المحاكاة: مفيش أي اتصال بفيسبوك ولا رسالة حقيقية بتتبعت في المرحلة دي.</div>
+    </aside>
+  </main>
+</section>
+
+<!-- ================= لوحة الأدمن ================= -->
+<section id="view-admin" class="view admin-view hidden">
+  <header class="topbar">
+    <div class="brand">
+      <img src="/logo-badge.png" alt="Amir++ Sender" class="logo-img">
+      <div><div class="brand-name">لوحة المالك</div><div class="brand-sub">حملات إعلانية</div></div>
+    </div>
+    <div class="top-actions">
+      <button class="btn ghost small" id="btn-back-app">رجوع للبرنامج</button>
+      <button class="btn ghost small" id="btn-logout-2">خروج</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <div class="owner-strip">👑 انت داخل كمالك — كل الأرقام دي بتاعة المنصة كلها مش حسابك.</div>
+    <div class="owner-stats" id="owner-stats">
+      <div class="ost"><div class="ost-l">الحسابات</div><div class="ost-v" id="os-users">—</div></div>
+      <div class="ost"><div class="ost-l">رسايل مستهلكة</div><div class="ost-v" id="os-sent">—</div></div>
+      <div class="ost"><div class="ost-l">إجمالي الإيراد</div><div class="ost-v" id="os-revenue">—</div></div>
+      <div class="ost"><div class="ost-l">حملات نشطة</div><div class="ost-v" id="os-active">—</div></div>
+      <div class="ost warn"><div class="ost-l">تحويلات مستنية</div><div class="ost-v" id="os-pending">—</div></div>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>تأكيدات الدفع <span class="pill warn hidden" id="receipts-new">0 جديد</span></h2>
+        <span class="pill" id="pending-count">0 منتظر</span>
+      </div>
+      <p class="tiny muted">صورة التحويل + المستخدم + عدد الرسايل. التأكيد بيحمّل الرصيد في حساب المشتري فورًا.</p>
+      <div id="admin-receipts" class="receipts"></div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><h2>إصدار البرنامج والتحديث</h2><span class="pill" id="rel-current">—</span></div>
+        <p class="tiny muted">أي نسخة جديدة بتظهر لكل المستخدمين في المنبثقة أول ما يفتحوا البرنامج. لو «إجباري»، المنبثقة مش بتتقفل ومفيش زرار تخطي.</p>
+        <div class="grid-2">
+          <label class="field">رقم الإصدار<input id="rel-version" dir="ltr" placeholder="1.0.3"></label>
+          <label class="field">ملاحظات التحديث (اختياري)<input id="rel-notes" placeholder="إيه الجديد في النسخة دي"></label>
+        </div>
+        <label class="check"><input type="checkbox" id="rel-force"> تحديث إجباري — لازم يحدّث قبل ما يستخدم البرنامج</label>
+        <div class="row end"><button class="btn primary small" id="rel-save">حفظ الإصدار</button><span class="tiny muted" id="rel-status"></span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>حدود واتساب الآمنة</h2><span class="pill green" id="wa-safe-pill">—</span></div>
+        <p class="tiny muted">دي الحدود اللي زرار «الاستخدام الآمن» بيطبّقها: أقصى عدد رسايل واتساب في اليوم، وأقل مدة بين كل رسالة واللي بعدها. السيرفر بيفرضها فعليًا على الحملة.</p>
+        <div class="grid-2">
+          <label class="field">أقصى رسايل واتساب في اليوم (بداية الحساب ١٠٠ وتزيد ٥٠٪ بعد كل حملة)<input id="wa-safe-daily" type="number" min="5" max="1000" value="100"></label>
+          <label class="field">المدة بين الرسايل (ثانية)<input id="wa-safe-interval" type="number" min="10" max="3600" value="60"></label>
+        </div>
+        <div class="row end"><button class="btn primary small" id="wa-safe-save">حفظ الحدود</button><span class="tiny muted" id="wa-safe-status"></span></div>
+      </div>
+
+    <div class="card" id="card-prices">
+      <div class="card-head"><h2>الأسعار والخصومات</h2><span class="pill" id="prices-pill">—</span></div>
+      <p class="tiny muted">كل بند ليه حفظ لوحده. أي تعديل بيتحفظ بيظهر فورًا في صفحة الأسعار والشراء.</p>
+      <div id="prices-rows" class="prices-rows"></div>
+      <div class="discount-box">
+        <div class="db-title">الخصم العام</div>
+        <div class="db-grid">
+          <label class="field">نسبة الخصم %<input id="disc-percent" type="number" min="0" max="90" dir="ltr"></label>
+          <label class="field">ينتهي في (اختياري)<input id="disc-ends" type="date" dir="ltr"></label>
+          <label class="field chk"><span>مفعّل</span><input id="disc-active" type="checkbox"></label>
+        </div>
+        <div class="row end"><button class="btn primary small" id="disc-save" type="button">حفظ الخصم</button><span class="tiny muted" id="disc-status"></span></div>
+      </div>
+    </div>
+
+    <div class="card" id="card-backup">
+      <div class="card-head"><h2>النسخ الاحتياطي</h2><span class="pill green">D1</span></div>
+      <p class="tiny muted">نسخة كاملة من بيانات المنصة (المستخدمين، الحملات، التحويلات، الإعدادات) في ملف JSON واحد. نزّلها واحفظها برّه السيرفر.</p>
+      <div class="row end"><button class="btn primary small" id="backup-now">نزّل نسخة احتياطية الآن</button><span class="tiny muted" id="backup-status"></span></div>
+    </div>
+
+    <div class="card" id="card-abuse">
+      <div class="card-head"><h2>الأمان — محاولات استغلال</h2><span class="pill" id="abuse-count">0</span></div>
+      <p class="tiny muted">حسابات كتير من نفس الشبكة/الجهاز، محاولات تجاوز الحدود، وتسجيل متكرر. البلوك على التكرار مش على أول تطابق.</p>
+      <div id="abuse-list" class="abuse-list"><div class="tiny muted">جاري التحميل…</div></div>
+    </div>
+
+<div class="card" id="card-announce">
+      <div class="card-head"><h2>شريط الإعلان</h2><span class="pill" id="announce-state">مقفول</span></div>
+      <p class="tiny muted">اكتب إعلان يظهر لكل المستخدمين في البرنامج وفي المتصفح — شريط مميز فوق الشاشة، والمستخدم يقدر يقفله. سيب النص فاضي و«حفظ» عشان تمسحه.</p>
+      <div class="ann-form">
+        <label class="field ann-full">نص الإعلان<textarea id="announce-input" rows="3" placeholder="مثال: خصم ٢٠٪ على باقة ١٠٠٠٠ رسالة لحد آخر الشهر"></textarea></label>
+        <label class="field">أيقونة الإعلان (إيموجي أو حرف)<input id="announce-icon" dir="ltr" maxlength="4" placeholder="📣"></label>
+        <label class="field">لون الشريط<input id="announce-color" type="color" value="#1d4ed8" dir="ltr"></label>
+        <label class="field">لون الأيقونة<input id="announce-icon-color" type="color" value="#fbbf24" dir="ltr"></label>
+        <label class="field">لينك الوجهة (اختياري)<input id="announce-link-input" dir="ltr" placeholder="https://... أو /plans"></label>
+        <label class="field">ينتهي في (اختياري)<input id="announce-expiry" type="date" dir="ltr"></label>
+        <label class="field chk"><span>مفعّل</span><input id="announce-active" type="checkbox" checked></label>
+      </div>
+      <div class="row end">
+        <button class="btn primary small" id="announce-save" type="button">حفظ ونشر</button>
+        <button class="btn small ghost" id="announce-delete" type="button">حذف الإعلان</button>
+        <span class="tiny muted" id="announce-status"></span>
+      </div>
+    </div>
+
+    <div class="card" id="card-payers">
+      <div class="card-head"><h2>المستخدمين اللي دفعوا</h2><span class="pill green" id="payers-count">—</span></div>
+      <p class="tiny muted">كل حساب دفع فعلًا (تحويل مؤكد) — باسمه ورقمه والباقة والمبلغ. زرار «استخدمهم في حملة» بيحمّل أرقامهم كقايمة عملاء جاهزة.</p>
+      <div class="row end" style="margin-bottom:10px"><button class="btn primary small" id="payers-use">استخدمهم في حملة</button><span class="tiny muted" id="payers-status"></span></div>
+      <div id="payers-table"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>سجل التدقيق (Audit)</h2></div>
+      <p class="tiny muted">كل دخول، فشل دخول، تغيير من الأدمن، محاولة ربط صفحة مستخدمة، وتغيير رصيد — بالوقت وعنوان IP.</p>
+      <div id="admin-audit" class="guard-log"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>سجل الحماية وحالة الحسابات</h2>
+      </div>
+      <div id="admin-protection" class="guard-log"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>المستخدمين</h2>
+        <button class="btn primary" id="btn-new-user">+ مستخدم جديد</button>
+      </div>
+      <div class="log-wrap">
+        <table class="log users">
+          <thead>
+            <tr><th>المستخدم</th><th>الاسم</th><th>الموبايل</th><th>القناة</th><th>الصفحة</th><th>الرسائل المتبقية</th><th>صلاحية الرصيد</th><th>آخر تحويل</th><th>انتهاء الترخيص</th><th>الحالة</th><th>إجراءات</th></tr>
+          </thead>
+          <tbody id="users-body"></tbody>
+        </table>
+      </div>
+      <div id="admin-error" class="error hidden"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>إعدادات البيع</h2></div>
+      <div class="grid-2">
+        <label class="field">رقم/هاندل إنستا باي
+          <input id="set-instapay" placeholder="مثال: 01000000000 أو name@instapay">
+        </label>
+        <label class="field">رقم واتساب استلام الطلبات
+          <input id="set-whatsapp" inputmode="numeric" placeholder="201027755536">
+        </label>
+        <label class="field">رقم فودافون كاش
+          <input id="set-vodafone" inputmode="numeric" placeholder="01xxxxxxxxx">
+        </label>
+      </div>
+      <label class="field" style="margin-top:12px">الباقات (كل سطر: العدد, السعر بالجنيه)
+        <textarea id="set-packages" rows="5" placeholder="1000,300&#10;5000,1200"></textarea>
+      </label>
+      <div class="row end">
+        <button class="btn primary" id="btn-save-settings">حفظ الإعدادات</button>
+      </div>
+      <div id="settings-error" class="error hidden"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>عرض الخصم — أول عملية شراء</h2><span class="tiny muted">٥٠٪ على أول شراء لكل حساب</span></div>
+      <div class="grid-2">
+        <label class="field">تشغيل العرض
+          <select id="disc-enabled"><option value="1">مفتوح</option><option value="0">مقفول</option></select>
+        </label>
+        <label class="field">ينتهي في (اختياري)
+          <input id="disc-ends" type="date">
+        </label>
+        <label class="field">أقصى عدد مستفيدين (٠ = بلا حد)
+          <input id="disc-max" inputmode="numeric" placeholder="0">
+        </label>
+        <label class="field">عدد اللي استخدموه
+          <input id="disc-used" readonly>
+        </label>
+      </div>
+      <div class="row end">
+        <button class="btn primary" id="disc-save">حفظ العرض</button>
+      </div>
+      <div id="disc-users" class="tiny muted" style="margin-top:10px"></div>
+    </div>
+
+  </main>
+</section>
+
+<!-- ================= بوب أب تحذير الإرسال ================= -->
+<div class="modal-backdrop hidden" id="modal-warning">
+  <div class="modal">
+    <div class="modal-head"><h3>تحذير قبل الإرسال</h3></div>
+    <ul class="warn-list">
+      <li>الرسايل هتتبعت <b>بترتيب عشوائي وبمدة متغيرة</b> بين {min} و{max} ثانية.</li>
+      <li>كل عميل بياخد رسالة مختلفة، ومفيش رسالة بتتكرر قبل ما كل الرسايل تخلص.</li>
+      <li>ده <b>وضع محاكاة</b>: مفيش أي رسالة حقيقية بتتبعت ولا أي اتصال بفيسبوك.</li>
+      <li>الحملة بتتنفذ <b>على السيرفر</b>، فتكمّل حتى لو قفلت الشاشة أو الصفحة.</li>
+      <li>عدد الرسايل <b>هيتخصم من رصيدك</b> ومش هيرجع إلا لو أوقفت الحملة.</li>
+    </ul>
+    <div class="modal-actions">
+      <button class="btn ghost" id="warn-cancel">إلغاء</button>
+      <button class="btn primary" id="warn-continue">متابعة الإرسال ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب إرسال تجريبي ================= -->
+<div class="modal-backdrop hidden" id="modal-test">
+  <div class="modal">
+    <div class="modal-head"><h3>إرسال تجريبي</h3></div>
+    <p class="tiny muted">بيتبعت لعنصر واحد بس في السجل، ومش بيخصم من الرصيد.</p>
+    <label class="field">اسم أو رقم العميل
+      <input id="test-target" placeholder="مثال: تجربة — 01000000000">
+    </label>
+    <div class="modal-actions">
+      <button class="btn ghost" id="test-cancel">إلغاء</button>
+      <button class="btn primary" id="test-send">إرسال</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب مستخدم ================= -->
+<div class="modal-backdrop hidden" id="modal-user">
+  <div class="modal">
+    <div class="modal-head"><h3 id="user-modal-title">مستخدم جديد</h3></div>
+    <input type="hidden" id="user-id">
+    <div class="grid-2">
+      <label class="field">اسم المستخدم *<input id="user-username" placeholder="مثال: qodra1"></label>
+      <label class="field">كلمة السر<input id="user-password" placeholder="٦ حروف على الأقل"></label>
+      <label class="field">الاسم بالكامل<input id="user-fullname" placeholder="أحمد محمد"></label>
+      <label class="field">رقم الموبايل<input id="user-phone" inputmode="tel" placeholder="01xxxxxxxxx"></label>
+      <label class="field">اسم الصفحة<input id="user-page" placeholder="مركز قدرة للعلاج الطبيعي"></label>
+      <label class="field">القناة
+        <select id="user-channel">
+          <option value="facebook">ماسنجر</option>
+          <option value="instagram">انستجرام</option>
+          <option value="whatsapp_cloud">واتساب رسمي</option>
+          <option value="whatsapp_browser">واتساب متصفح</option>
+        </select>
+      </label>
+      <label class="field">الرسائل المتبقية<input id="user-remaining" type="number" min="0" value="1000"></label>
+      <label class="field">انتهاء الترخيص<input id="user-expiry" type="date"></label>
+      <label class="field">الصلاحية
+        <select id="user-role"><option value="user">مستخدم</option><option value="admin">أدمن</option></select>
+      </label>
+    </div>
+    <div id="user-error" class="error hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="user-cancel">إلغاء</button>
+      <button class="btn primary" id="user-save">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب الاستيراد ================= -->
+<div class="modal-backdrop hidden" id="modal-import">
+  <div class="modal">
+    <div class="modal-head"><h3>استيراد قايمة عملاء</h3></div>
+    <p class="tiny muted">اسم في كل سطر، أو CSV بالشكل: الاسم,الرقم</p>
+    <textarea id="import-text" rows="8" placeholder="أحمد محمد,01000000000&#10;منة علي"></textarea>
+    <div class="modal-actions">
+      <button class="btn ghost" id="import-cancel">إلغاء</button>
+      <button class="btn primary" id="import-save">استيراد</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب تسجيل الخروج ================= -->
+<div class="modal-backdrop hidden" id="modal-logout">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-head"><h3>تسجيل الخروج</h3></div>
+    <p style="font-size:15px;font-weight:700;margin:6px 0 6px">متأكد إنك عايز تسجل خروج؟</p>
+    <p class="tiny muted" style="margin:0 0 14px">هتحتاج تدخل تاني باسم المستخدم وكلمة السر. حملاتك وبياناتك محفوظة زي ما هي.</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="logout-cancel">إلغاء</button>
+      <button class="btn primary" id="logout-confirm">خروج</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب كلمة السر ================= -->
+<div class="modal-backdrop hidden" id="modal-password">
+  <div class="modal">
+    <div class="modal-head"><h3>تغيير كلمة السر</h3></div>
+    <label class="field">كلمة السر الحالية<input id="pw-current" type="password" autocomplete="current-password"></label>
+    <label class="field">كلمة السر الجديدة<input id="pw-next" type="password" autocomplete="new-password"></label>
+    <div id="pw-error" class="error hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="pw-cancel">إلغاء</button>
+      <button class="btn primary" id="pw-save">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب تشغيل الحملة (كلمة سر) ================= -->
+<div class="modal-backdrop hidden" id="modal-start">
+  <div class="modal">
+    <div class="modal-head"><h3>تشغيل الحملة</h3></div>
+    <p class="tiny muted">اكتب كلمة سر حسابك عشان نأكد إنك إنت اللي بيشغّل الحملة.</p>
+    <label class="field">كلمة السر<input id="start-pass" type="password" autocomplete="current-password"></label>
+    <div id="start-error" class="error hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="start-cancel" type="button">إلغاء</button>
+      <button class="btn primary" id="start-go" type="button">تشغيل الحملة ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب إيقاف الحملة (تأكيد) ================= -->
+<div class="modal-backdrop hidden" id="modal-stop">
+  <div class="modal">
+    <div class="modal-head"><h3>إيقاف الحملة</h3></div>
+    <p class="tiny">متأكد إنك عايز توقف الحملة دلوقتي؟ الرسايل اللي لسه ما اتبعتتش هتترجع لرصيدك.</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="stop-cancel" type="button">لا، كمّلها</button>
+      <button class="btn danger-ghost" id="stop-go" type="button">أيوه، وقّفها</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب حسابي ================= -->
+<div class="modal-backdrop hidden" id="modal-profile">
+  <div class="modal">
+    <div class="modal-head"><h3>حسابي</h3></div>
+    <div class="prof-top">
+      <div class="prof-avatar" id="prof-avatar">؟</div>
+      <div class="prof-side">
+        <button class="btn ghost small" id="prof-pick" type="button">تغيير الصورة</button>
+        <button class="btn ghost small hidden" id="prof-remove" type="button">شيل الصورة</button>
+        <input type="file" id="prof-file" accept="image/*" style="display:none">
+        <div class="tiny muted" id="prof-user">—</div>
+      </div>
+    </div>
+    <label class="field">الاسم<input id="prof-name" autocomplete="name"></label>
+    <label class="field">رقم التواصل<input id="prof-phone" inputmode="tel" autocomplete="tel"></label>
+    <label class="field">الإيميل<input id="prof-email" type="email" inputmode="email" autocomplete="email"></label>
+    <div id="prof-error" class="error hidden"></div>
+    <div id="prof-ok" class="ok hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="prof-close">إغلاق</button>
+      <button class="btn primary" id="prof-save">حفظ البيانات</button>
+    </div>
+    <div class="prof-links">
+      <button class="btn ghost small" id="prof-pass" type="button">تغيير كلمة السر</button>
+      <button class="btn ghost small" id="prof-recovery" type="button">كود الاسترجاع</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= بوب أب صورة التحويل ================= -->
+<div class="modal-backdrop hidden" id="modal-image">
+  <div class="modal modal-img">
+    <div class="modal-head"><h3>صورة التحويل</h3></div>
+    <img id="modal-image-src" alt="صورة التحويل">
+    <div class="modal-actions"><button class="btn ghost" id="modal-image-close">إغلاق</button></div>
+  </div>
+</div>
+
+<section id="view-reset" class="view login-view hidden">
+  <div class="login-card">
+    <div class="brand brand-lg"><img src="/logo-badge.png" alt="Amir++ Sender" class="logo-img"><div><div class="brand-name"><bdi dir="ltr" style="display:inline-block">Amir++ Sender</bdi></div><div class="brand-sub">استعادة كلمة السر</div></div></div>
+    <h1>كلمة سر جديدة</h1>
+    <p class="tiny muted" id="reset-user">جاري التحقق من اللينك…</p>
+    <label class="field">كلمة السر الجديدة<input id="reset-pass" type="password" autocomplete="new-password"></label>
+    <label class="field">تأكيد كلمة السر<input id="reset-pass2" type="password" autocomplete="new-password"></label>
+    <div id="reset-error" class="error hidden"></div>
+    <button class="btn primary lg block" id="reset-save">حفظ كلمة السر</button>
+    <p class="tiny muted center">بعد الحفظ كل الأجهزة والجلسات القديمة هتتسجل خروج تلقائيًا.</p>
+  </div>
+</section>
+
+<section id="view-balance" class="view app-view hidden">
+  <header class="topbar">
+    <div class="brand"><img src="/logo-badge.png" alt="Amir++ Sender" class="logo-img"><div><div class="brand-name">قايمة الرسايل</div><div class="brand-sub">حملات إعلانية</div></div></div>
+    <div class="topbar-actions"><button class="btn ghost small" id="balance-back">رجوع</button></div>
+  </header>
+  <main class="layout" style="grid-template-columns:1fr">
+    <div class="card">
+      <h1 style="font-size:34px;margin:0 0 6px">قايمة الرسايل</h1>
+      <p id="balance-line" style="font-size:56px;font-weight:800;margin:6px 0;line-height:1.1">—</p>
+      <p class="muted tiny" id="balance-expiry">—</p>
+      <div class="row end" style="margin-top:12px"><a class="btn primary" href="/buy" target="_blank" rel="noopener">شراء رصيد</a></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>سجل الاستخدام</h2></div>
+      <div id="balance-log" class="tiny muted"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>خطط الأسعار</h2></div>
+      <div id="balance-plans" class="pkg-grid"></div>
+    </div>
+  </main>
+</section>
+
+<div class="modal-backdrop welcome hidden" id="modal-welcome">
+  <div class="welcome-center anim">
+    <div class="wc-badge">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="wc-ring" cx="32" cy="32" r="27"></circle>
+        <circle class="wc-circle" cx="32" cy="32" r="27"></circle>
+        <path class="wc-check" d="M18 33.5 L28 43 L46 22"></path>
+      </svg>
+      <span class="wc-spark"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    </div>
+    <div class="wc-name" id="wc-name">—</div>
+    <div class="wc-tier hidden" id="wc-tier">VIP</div>
+    <div class="wc-sub hidden" id="wc-sub"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="modal-forgot">
+  <div class="modal">
+    <div class="modal-head"><h3>استرجاع الحساب</h3></div>
+    <p class="tiny muted">اكتب اسم المستخدم + كود الاسترجاع اللي حددته، واختار باسورد جديدة.</p>
+    <label class="field">اسم المستخدم أو رقم التليفون<input id="rec-user" autocomplete="username"></label>
+    <label class="field">كود الاسترجاع<input id="rec-code" autocomplete="off" placeholder="مثال: 482913"></label>
+    <label class="field">كلمة السر الجديدة<input id="rec-pass" type="password" autocomplete="new-password"></label>
+    <label class="field">تأكيد كلمة السر<input id="rec-pass2" type="password" autocomplete="new-password"></label>
+    <div id="rec-error" class="error hidden"></div>
+    <div id="rec-ok" class="ok hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="forgot-close">إغلاق</button>
+      <button class="btn primary" id="rec-save">غيّر كلمة السر</button>
+    </div>
+    <p class="tiny muted center">مفيش كود استرجاع؟ <a href="https://wa.me/201027755536" target="_blank" rel="noopener">كلّم المطور AMIR++</a> وهو يبعتلك لينك إعادة تعيين.</p>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="modal-recovery">
+  <div class="modal">
+    <div class="modal-head"><h3>كود الاسترجاع</h3></div>
+    <p class="tiny muted">حدد كود من ٦ لـ١٢ رقم/حرف. لو نسيت كلمة السر، هتكتب اسم المستخدم + الكود وتحدد باسورد جديدة — من غير ما تحتاج حد.</p>
+    <p class="tiny" id="rc-status">—</p>
+    <label class="field">الكود الجديد<input id="rc-code" autocomplete="off" placeholder="مثال: 482913"></label>
+    <div id="rc-error" class="error hidden"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="rc-cancel">إلغاء</button>
+      <button class="btn primary" id="rc-save">حفظ الكود</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="modal-resetlink">
+  <div class="modal">
+    <div class="modal-head"><h3>لينك تغيير كلمة السر</h3></div>
+    <p class="tiny muted">صالح ساعة واحدة ولمرة واحدة. ابعته للمستخدم بنفسك على واتساب.</p>
+    <input id="reset-link-value" class="tiny-input" style="width:100%" readonly>
+    <p class="tiny muted" id="reset-link-expiry"></p>
+    <div class="modal-actions">
+      <button class="btn primary" id="reset-link-copy">نسخ اللينك</button>
+      <button class="btn ghost" id="reset-link-close">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="offline-modal" class="offline-modal hidden">
+  <div class="offline-card">
+    <div class="offline-icon">⚠</div>
+    <h2>مفيش اتصال بالسيرفر</h2>
+    <p class="muted">البرنامج محتاج نت عشان يشتغل. اتأكد من الاتصال ودوس تحديث.</p>
+    <button class="btn primary lg block" id="offline-retry">تحديث</button>
+    <p class="tiny muted center" id="offline-status">بيحاول يتصل…</p>
+  </div>
+</div>
+<div class="modal-backdrop hidden" id="modal-pay">
+  <div class="modal">
+    <div class="modal-head"><h3>ارفع صورة التحويل</h3></div>
+    <label class="field">الباقة
+      <select id="pay-package"></select>
+    </label>
+    <div id="pay-drop" class="pay-drop">اسحب صورة التحويل هنا أو <b>اختار من الجهاز</b>
+      <input type="file" id="pay-file" accept="image/*" hidden>
+    </div>
+    <div id="pay-preview" class="media-preview hidden"></div>
+    <div id="pay-status" class="tiny muted"></div>
+    <div class="modal-actions">
+      <button class="btn primary" id="pay-send">إرسال الطلب</button>
+      <button class="btn ghost" id="pay-close">إغلاق</button>
+    </div>
+  </div>
+</div>
+<div id="drop-overlay" class="drop-overlay hidden"><div class="drop-box">افلت الملف هنا</div></div>
+<div id="wm" class="watermark hidden"></div>
+
+<div class="modal-backdrop hidden" id="modal-terms">
+  <div class="modal">
+    <div class="modal-head"><h3>اتفاقية الاستخدام وحقوق الملكية</h3></div>
+    <p class="tiny muted">Amir++ Sender — © 2026. كل الحقوق محفوظة.</p>
+    <ul class="warn-list">
+      <li>البرنامج مرخّص للاستخدام الشخصي/التجاري للحساب المشترك بس، ومينفعش تشاركه مع حد تاني.</li>
+      <li>ممنوع نسخ البرنامج أو واجهته أو إعادة بيعه أو توزيعه أو الهندسة العكسية أو محاولة استخراج الكود.</li>
+      <li>ممنوع استخدام أي أدوات لسحب البيانات أو تشغيله بشكل آلي خارج الواجهة.</li>
+      <li>المنطق كله على السيرفر ومحمي، وأي محاولة نسخ بتتسجل وبتقفل الحساب.</li>
+      <li>الرصيد له تاريخ صلاحية، والباقة اللانهائية سنوية وشاملة كل القنوات.</li>
+    </ul>
+    <div class="modal-actions"><button class="btn ghost" id="terms-close">إغلاق</button></div>
+  </div>
+</div>
+
+
+<div class="modal-backdrop hidden" id="modal-update"
+  <div id="upd-info" style="font-size:12.5px;line-height:1.8;margin:8px 0;color:#334155"></div>>
+  <div class="modal upd-card">
+    <div class="upd-icon">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#12b76a"/><path d="M24 13v15m0 0l-6-6m6 6l6-6" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M14 33h20" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>
+    </div>
+    <h3 class="upd-title">فيه نسخة أحدث من البرنامج</h3>
+    <p class="upd-sub">النسخة الجديدة: <b id="upd-ver">—</b> · النسخة اللي عندك: <b id="upd-local">—</b></p>
+    <p class="upd-notes tiny muted" id="upd-notes"></p>
+    <div class="upd-progress hidden" id="upd-progress">
+      <div class="wa-bar"><span id="upd-bar"></span></div>
+      <div class="tiny muted" id="upd-phase">بينزّل…</div>
+    </div>
+    <div class="upd-actions">
+      <button class="btn primary" id="upd-now">حدّث دلوقتي</button>
+      <button class="btn ghost" id="upd-later">تخطي</button>
+    </div>
+    <p class="tiny muted upd-safe">بياناتك (الحساب والرصيد والرسايل والإعدادات) مش هتتأثر — كلها محفوظة على السيرفر.</p>
+  </div>
+</div>
+
+
+
+<aside id="sidebar" class="sidebar">
+  <div class="sb-brand">
+    <img src="/logo-badge.png" alt="Amir++ Sender" class="sb-logo">
+    <div><b><bdi dir="ltr" style="display:inline-block">Amir++ Sender</bdi></b><small>حملات إعلانية</small></div>
+    <button id="sidebar-toggle" class="sb-toggle" title="طوي/فتح القائمة">☰</button>
+  </div>
+  <div class="sb-acct" id="sb-acct">
+      <div class="acct" id="acct-chip" role="button" tabindex="0" title="حسابي">
+        <button type="button" class="avatar" id="acct-avatar" title="حسابي — اضغط لتعديل بياناتك">؟</button>
+        <div class="acct-t"><b id="acct-name">—</b><span class="tier-badge hidden" id="acct-tier">VIP</span></div>
+        <span class="caret">▾</span>
+      </div>
+    <div class="acct-menu hidden" id="acct-menu">
+      <div class="am-info">
+        <span class="chip"><span class="chip-label">الرسائل المتبقية</span><b id="chip-remaining">0</b></span>
+        <span class="chip"><span class="chip-label">انتهاء الترخيص</span><b id="chip-expiry">—</b></span>
+        <span class="chip" id="chip-balance-wrap"><span class="chip-label">صلاحية الرصيد</span><b id="chip-balance">—</b></span>
+        <span class="chip sub-chip" id="chip-sub"><span class="chip-label">مشترك</span><b id="chip-sub-type">عادي</b></span>
+      </div>
+      <a class="am-item" href="/buy" target="_blank" rel="noopener"><span>شراء رسائل</span><span>💳</span></a>
+      <button class="am-item" id="btn-password" type="button"><span>كلمة السر</span><span>🔒</span></button>
+      <button class="am-item" id="btn-recovery" type="button"><span>كود الاسترجاع</span><span>🔑</span></button>
+      <button class="am-item hidden" id="btn-admin" type="button"><span>لوحة الأدمن</span><span class="dot-badge hidden" id="admin-badge">0</span></button>
+    </div>
+  </div>
+  <div class="sb-body">
+    <div class="sb-group">
+      <div class="sb-head">الرئيسية</div>
+      <a class="sb-item" data-tab="gate"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6c3.3 2 5.2 5.3 5.2 9.1 0 1.9-.4 3.2-.9 4.2l-4.3 2.8-4.3-2.8c-.5-1-.9-2.3-.9-4.2 0-3.8 1.9-7.1 5.2-9.1z"/><circle cx="12" cy="10" r="1.6"/><path d="M9.3 18.4 7.6 21.2M14.7 18.4l1.7 2.8"/></svg></span><span>الحملات</span></a>
+      <a class="sb-item" data-tab="acc"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 13.2a4.6 4.6 0 0 0 6.9.5l1.9-1.9a4.6 4.6 0 0 0-6.5-6.5l-1 1"/><path d="M13.8 10.8a4.6 4.6 0 0 0-6.9-.5l-1.9 1.9a4.6 4.6 0 0 0 6.5 6.5l1-1"/></svg></span><span>حسابات الإعلانات</span></a>
+      <a class="sb-item" data-tab="new"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span>حملة جديدة</span></a>
+    </div>
+    <div class="sb-group">
+      <div class="sb-head">العمل</div>
+      <a class="sb-item" data-goto="قناة الإرسال"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h3l1.5 4-2 1.4a11 11 0 0 0 5.6 5.6l1.4-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 5 5.7 2 2 0 0 1 7 3.5z"/></svg></span><span>الأرقام والقنوات</span></a>
+      <a class="sb-item" data-goto="إعدادات الإرسال"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 18l4-5"/></svg></span><span>وتيرة الإرسال</span></a>
+      <a class="sb-item" data-goto="سحب عملاء واتساب"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 20a5.6 5.6 0 0 0-2-4.3"/></svg></span><span>سحب العملاء</span></a>
+      <a class="sb-item" data-goto="الحساب"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4 3 5-6 5 6 4-3-2 11H5L3 8z"/></svg></span><span>الحساب</span></a>
+    </div>
+    <div class="sb-group" id="sb-owner-group">
+      <div class="sb-head">مالكي</div>
+      <a class="sb-item" data-goto="تأكيدات الدفع" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.2"/></svg></span><span>تأكيدات الدفع</span><span class="sb-badge hidden" id="sb-pending">0</span></a>
+      <a class="sb-item" data-goto="المستخدمين" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 20a5.6 5.6 0 0 0-2-4.3"/></svg></span><span>المستخدمين</span></a>
+      <a class="sb-item" data-goto="إصدار البرنامج والتحديث" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 1 0-2.3 5.6"/><path d="M20 5.5v6h-6"/></svg></span><span>الإصدار والتحديث</span></a>
+      <a class="sb-item" data-goto="حدود واتساب الآمنة" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.4-3 7.5-7 9-4-1.5-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span><span>الاستخدام الآمن</span></a>
+      <a class="sb-item" data-goto="سجل التدقيق" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span><span>سجل التدقيق</span></a>
+      <a class="sb-item" data-goto="الأسعار والخصومات" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13.5 13 21a2 2 0 0 1-2.8 0L3 13.8V3h10.8l6.7 6.7a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.4"/></svg></span><span>الأسعار والخصومات</span></a>
+      <a class="sb-item" data-goto="النسخ الاحتياطي" data-admin="1"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg></span><span>النسخ الاحتياطي</span></a>
+    </div>
+  </div>
+  <div class="sb-foot">
+    <a class="plan-card" href="/plans" target="_blank" rel="noopener"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg></span><div><b>خطط الأسعار</b><small>VIP ++ · غير محدود</small></div></a>
+    <a class="sb-item out" id="btn-logout"><span class="si"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14"/><path d="M17 8.5 20.5 12 17 15.5"/><path d="M10.5 12h10"/></svg></span><span>خروج</span></a>
+  </div>
+</aside>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="engine.js"></script>
+<script src="app.js?v=8579b601dc"></script>
+</body>
+</html>

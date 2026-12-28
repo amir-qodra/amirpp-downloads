@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('amirppDesktop', {
   gatewayOpen: (payload) => ipcRenderer.invoke('gateway:open', payload),
   gatewayTab: (payload) => ipcRenderer.invoke('gateway:tab', payload),
   gatewayStatus: (payload) => ipcRenderer.invoke('gateway:status', payload),
+  deskLog: (payload) => ipcRenderer.invoke('desk:log', payload),
+  pagesScan: (payload) => ipcRenderer.invoke('pages:scan', payload),
   campaignKick: (payload) => ipcRenderer.invoke('campaign:kick', payload),
   channelList: () => ipcRenderer.invoke('channel:list'),
   onChannelLog: (cb) => { ipcRenderer.on('channel:log', (_e, row) => cb(row)); },

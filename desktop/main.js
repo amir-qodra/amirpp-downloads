@@ -803,10 +803,47 @@ ipcMain.handle('gateway:status', async (_e, payload) => {
     let status = 'off';
     if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
     else status = res.loggedIn ? 'connected' : 'off';
-    return { status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [] };
+    return { ok: true, status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [] };
   } catch (e) {
-    return { status: 'off' };
+    deskLog(ch, 'main', 'pages-fail', 'قراءة حالة البوابة فشلت: ' + String((e && e.message) || e).slice(0, 200));
+    return { ok: false, status: 'off', error: String((e && e.message) || e).slice(0, 200) };
   }
+});
+
+ipcMain.handle('pages:scan', async (_e, payload) => {
+  const ch = String((payload && payload.channel) || 'facebook');
+  const url = chan.PAGES_URL[ch];
+  const script = chan.PAGES_SCRIPT[ch];
+  if (!url || !script) return { ok: false, reason: 'read_failed', error: 'قناة مش مدعومة' };
+  let w = null;
+  let own = false;
+  try {
+    if (gatewayView && !gatewayView.webContents.isDestroyed()) {
+      w = gatewayView.webContents;
+    } else {
+      const win = new BrowserWindow({ width: 900, height: 700, show: false, webPreferences: { partition: 'persist:' + ch + '-main', contextIsolation: true, nodeIntegration: false } });
+      w = win.webContents;
+      own = true;
+    }
+    await w.loadURL(url).catch(() => {});
+    await chan.sleep(6500);
+    const res = (await w.executeJavaScript(script, true)) || {};
+    deskLog(ch, 'main', res.ok ? 'pages' : 'pages-fail', (res.ok ? (res.pages || []).length + ' صفحة' : (res.reason || 'فشل') + ': ' + (res.error || '')));
+    if (own) { try { w.close(); } catch (e) { /* ignore */ } }
+    return res;
+  } catch (e) {
+    const msg = String((e && e.message) || e).slice(0, 200);
+    deskLog(ch, 'main', 'pages-fail', 'قراءة الصفحات فشلت: ' + msg);
+    if (own) { try { w.close(); } catch (e2) { /* ignore */ } }
+    return { ok: false, reason: 'read_failed', error: msg };
+  }
+});
+
+ipcMain.handle('desk:log', async (_e, payload) => {
+  try {
+    deskLog(String((payload && payload.channel) || 'app'), 'main', String((payload && payload.action) || 'log'), String((payload && payload.detail) || '').slice(0, 300));
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
 });
 
 ipcMain.handle('channel:connect', async (_e, payload) => {

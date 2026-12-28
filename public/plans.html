@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AMIR-pp-sender</title>
+<meta name="theme-color" content="#0b1220">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<style>
+  :root{--ink:#0b1220;--muted:#5b6472;--line:#e3e8f0;--green:#149447;--gold:#d9b95a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#f4f7fb;color:var(--ink)}
+  a{color:#0b5cf0}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+  header.pub-head{background:#0b1220;color:#fff;padding:12px 0}
+  header.pub-head .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand{text-decoration:none;color:inherit;display:flex;align-items:center;gap:9px;cursor:pointer}
+  .back-btn{background:#12a150;color:#fff;text-decoration:none;font-weight:800;font-size:13px;padding:8px 14px;border-radius:10px;white-space:nowrap}
+  .back-btn:hover{background:#0b7a3e}
+  .logo-img{width:38px;height:38px;border-radius:11px;object-fit:cover;background:#0b1220}
+  .bn{font-weight:800;font-size:16px;color:#fff}
+  .bs{font-size:11.5px;color:#9fb0c9}
+  nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  nav a{color:#dbe5f4;text-decoration:none;font-size:13px;padding:8px 12px;border-radius:10px}
+  nav a:hover{background:rgba(255,255,255,.08)}
+  nav a.cta{background:#1b74ff;color:#fff;font-weight:700}
+  h1{font-size:30px;margin:26px 0 6px}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:14.5px}
+  .banner{background:linear-gradient(90deg,#4f46e5,#7c3aed);color:#fff;border-radius:14px;padding:12px 16px;font-weight:800;font-size:14.5px;margin:0 0 16px;display:flex;gap:10px;align-items:center}
+  .grid{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+  .grid > *{flex:1 1 190px;max-width:300px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(16,24,40,.04)}
+  .card.best{border-color:#bcd0ff;box-shadow:0 6px 18px rgba(27,116,255,.12)}
+  .pkg-count{font-size:26px;font-weight:900;line-height:1.15}
+  .pkg-sub{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .pkg-price{margin-top:12px;font-size:22px;font-weight:900;color:var(--green)}
+  .pkg-price s{color:#9aa4b2;font-size:15px;font-weight:600;margin-inline-start:6px}
+  .premium{position:relative;background:linear-gradient(165deg,#1b1430 0%,#2a1b46 55%,#3a2154 100%);border:2px solid #d9b95a;color:#fff;box-shadow:0 12px 30px rgba(58,33,84,.35)}
+  .premium .pkg-count{color:#fff}
+  .premium .pkg-sub{color:#d9c9f5}
+  .premium .pkg-price{color:#ffd979}
+  .premium-badge{position:absolute;top:-12px;left:12px;background:linear-gradient(90deg,#d9b95a,#f3dd94);color:#2a1b46;font-size:11px;font-weight:900;padding:4px 10px;border-radius:999px;box-shadow:0 4px 10px rgba(0,0,0,.25)}
+  .premium .btn.vip{margin-top:2px}
+  .pkg-tag{display:inline-block;margin-top:8px;background:#eafaf0;color:#0d7538;border:1px solid #bfe3cf;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:800}
+  .pkg-actions{margin-top:14px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font:inherit;font-weight:800;border-radius:12px;padding:11px 16px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+  .btn.primary{background:linear-gradient(180deg,#1b74ff,#0866ff);border-color:#0866ff;color:#fff}
+  .btn.vip{background:linear-gradient(180deg,#22c063,#149447 55%,#0d7538);border:2px solid var(--gold);color:#fff;font-size:16px;padding:14px 24px;border-radius:14px;box-shadow:0 6px 16px rgba(16,122,58,.3)}
+  .btn.block{width:100%}
+  h2{font-size:18px;margin:26px 0 10px}
+  .rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+  .rule{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;font-size:13.5px;color:#334155}
+  .rule b{color:var(--ink)}
+  footer{margin:34px 0 26px;color:var(--muted);font-size:12.5px;text-align:center}
+  footer a{color:var(--muted);margin:0 8px}
+  .muted{color:var(--muted)}
+  .owner-card{display:none;background:linear-gradient(165deg,#0b1220 0%,#12281c 100%);border:2px solid var(--gold);color:#fff;border-radius:18px;padding:18px 20px;margin:0 0 20px;box-shadow:0 10px 26px rgba(11,18,32,.22)}
+  .owner-card .oc-top{display:flex;align-items:center;gap:12px}
+  .owner-card .crown{font-size:30px;line-height:1}
+  .owner-card b{font-size:19px;display:block}
+  .owner-card .oc-sub{font-size:13px;color:#cfe0d6;margin-top:3px}
+  .owner-card .oc-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .owner-card .oc-chip{background:rgba(217,185,90,.16);border:1px solid rgba(217,185,90,.55);color:#f3dd94;font-size:12px;font-weight:800;padding:5px 11px;border-radius:999px}
+  .sec-head{display:flex;align-items:center;gap:12px;margin:26px 0 12px}
+  .sec-head h2{margin:0;font-size:19px}
+  .sec-head .ln{flex:1;height:1px;background:var(--line)}
+  .sec-head .cnt{font-size:12px;font-weight:800;color:var(--muted)}
+  .pkg-actions .owned{display:block;text-align:center;margin-top:14px;background:rgba(217,185,90,.14);border:1px solid rgba(217,185,90,.5);color:#8a6d18;font-weight:900;font-size:13px;padding:11px 14px;border-radius:12px}
+  .premium .pkg-actions .owned{background:rgba(255,255,255,.10);border-color:rgba(217,185,90,.6);color:#f3dd94}
+
+
+  /* محرر الأسعار للمالك */
+  .pkg-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:12px;padding-top:11px;border-top:1px dashed #dbe3ef}
+  .pkg-edit label{font-size:11.5px;font-weight:800;color:#64748b;display:flex;align-items:center;gap:5px}
+  .pkg-edit input{width:74px;border:1px solid #dbe3ef;border-radius:8px;padding:5px 7px;font:inherit;font-size:12.5px;text-align:center;background:#fff}
+  .pkg-edit input:focus{outline:2px solid #bfdbfe;border-color:#93c5fd}
+  .pe-save{border:0;background:#0f172a;color:#fff;border-radius:8px;padding:6px 13px;font:inherit;font-size:11.5px;font-weight:900;cursor:pointer}
+  .pe-save:disabled{opacity:.6}
+  .pe-st{font-size:11px;font-weight:900;color:#64748b}
+  .pe-st.ok{color:#15803d}
+  .pe-st.err{color:#b91c1c}
+  .premium .pkg-edit{border-top-color:rgba(255,255,255,.18)}
+  .premium .pkg-edit label{color:#c9b6e8}
+  .premium .pe-save{background:#fbbf24;color:#3b2506}
+
+  /* محرر العروض والخصومات */
+  .disc-box{background:#fff;border:1px solid #e6ebf5;border-radius:16px;padding:16px;margin:18px 0;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .disc-box h3{margin:0 0 4px;font-size:15px}
+  .disc-box p{margin:0 0 12px;font-size:12px;color:#64748b}
+  .disc-row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+  .disc-row label{font-size:11.5px;font-weight:800;color:#64748b;display:flex;flex-direction:column;gap:5px}
+  .disc-row input{border:1px solid #dbe3ef;border-radius:9px;padding:8px 10px;font:inherit;font-size:13px;width:150px}
+  .disc-row input[type="checkbox"]{width:auto}
+  .disc-save{border:0;background:#16a34a;color:#fff;border-radius:9px;padding:10px 18px;font:inherit;font-weight:900;font-size:12.5px;cursor:pointer}
+  .disc-st{font-size:11.5px;font-weight:900;color:#64748b}
+  .disc-st.ok{color:#15803d}
+  .disc-st.err{color:#b91c1c}
+  .sec-note{font-size:11.5px;color:#94a3b8;font-weight:700;margin:-6px 0 10px}
+
+  .pkg-price{display:flex;align-items:center;justify-content:center;gap:6px}
+  .pe-pencil{border:1px solid #dbe3ef;background:#fff;border-radius:8px;width:26px;height:26px;font-size:13px;line-height:1;cursor:pointer;display:grid;place-items:center}
+  .pe-pencil:hover{background:#eff6ff;border-color:#bfdbfe}
+  .premium .pe-pencil{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
+  .pe-inline{display:flex;gap:7px;align-items:center;justify-content:center;margin-top:8px}
+  .pe-inline input{width:96px;border:1px solid #93c5fd;border-radius:8px;padding:6px 8px;font:inherit;font-size:13px;text-align:center}
+  .pe-inline-save{border:0;background:#16a34a;color:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-size:11.5px;font-weight:900;cursor:pointer}
+  .pe-inline-cancel{border:1px solid #e6ebf5;background:#fff;color:#64748b;border-radius:8px;padding:6px 12px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
+</style>
+</head>
+<body>
+<header class="pub-head">
+  <div class="wrap">
+    <a class="brand" href="/" title="رجوع للبرنامج"><img src="/logo-badge.png" alt="Amir++ Sender" class="logo-img"><div><div class="bn"><bdi dir="ltr" style="display:inline-block">Amir++ Sender</bdi></div><div class="bs">حملات إعلانية</div></div></a>
+    <nav>
+      <a class="back-btn" href="/">← رجوع للبرنامج</a>
+      <a href="/plans">خطط الأسعار</a>
+      <a href="/buy">شراء باقة</a>
+      <a href="/download">تنزيل البرنامج</a>
+      <a class="cta" id="nav-account" href="/">تسجيل الدخول</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>خطط الأسعار</h1>
+  <p class="sub">اختار الباقة اللي تناسبك — وكل حساب جديد بياخد <b>٢٠٠ رسالة تجربة مجانية</b>.</p>
+  <div id="banner" class="banner" style="display:none"></div>
+
+  <div class="owner-card" id="owner-card">
+    <div class="oc-top">
+      <div class="crown">👑</div>
+      <div>
+        <b>مالك — غير محدود مدى الحياة</b>
+        <div class="oc-sub">حسابك مالك البرنامج: مش محتاج تشتري أي باقة، ورصيدك غير محدود على كل القنوات.</div>
+      </div>
+    </div>
+    <div class="oc-chips">
+      <span class="oc-chip">∞ رسائل غير محدودة</span>
+      <span class="oc-chip">مدى الحياة</span>
+      <span class="oc-chip">فيسبوك + انستجرام + واتساب</span>
+      <span class="oc-chip">كل صلاحيات المالك</span>
+    </div>
+  </div>
+
+  <div id="owner-discount"></div>
+  <div class="sec-head"><h2>الأسعار الرسمية</h2><span class="cnt" id="cnt-normal"></span><span class="ln"></span></div>
+  <div class="grid" id="pkgs"></div>
+
+  <div class="sec-head"><h2>★ باقات بريميوم</h2><span class="cnt" id="cnt-premium"></span><span class="ln"></span></div>
+  <div class="grid" id="pkgs-premium"></div>
+
+  <h2>إزاي الرصيد بيتحسب؟</h2>
+  <div class="rules">
+    <div class="rule"><b>فيسبوك وانستجرام:</b> كل رسالة = ١ من الرصيد.</div>
+    <div class="rule"><b>واتساب:</b> كل رسالة = ٢ من الرصيد.</div>
+    <div class="rule"><b>الباقة اللانهائية:</b> سنوية وشاملة كل القنوات من غير عدّ.</div>
+    <div class="rule"><b>صلاحية الرصيد:</b> سنة من تاريخ الشراء.</div>
+  </div>
+
+  <h2>جاهز تبدأ؟</h2>
+  <p class="sub">الشراء بيتم من صفحة الشراء — تحوّل على إنستا باي أو فودافون كاش وترفع صورة التحويل، والأدمن يأكد خلال ساعة (إنستا باي) أو ٢٤ ساعة (فودافون كاش).</p>
+  <a class="btn vip" id="cta-buy" href="/buy"><span>اشتري باقة دلوقتي</span></a>
+
+  <footer>
+    <a href="/plans">خطط الأسعار</a> · <a href="/buy">الشراء</a> · <a href="/download">تنزيل البرنامج</a> · <a href="/terms">اتفاقية الاستخدام</a>
+    <div style="margin-top:8px">Amir++ Sender — المطور AMIR</div>
+  </footer>
+</div>
+
+<script src="/pub-plans.js?v=df8368e37f"></script>
+</body>
+</html>

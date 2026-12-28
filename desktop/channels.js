@@ -50,6 +50,43 @@ const PROBE = {
   })()`,
 };
 
+// قراءة صفحات الحساب من أدوات الأعمال: اسم + ID + صورة
+const PAGES_URL = {
+  facebook: 'https://business.facebook.com/latest/settings/pages?nav_ref=pages_nav',
+};
+
+const PAGES_SCRIPT = {
+  facebook: `(() => {
+    try {
+      const login = document.querySelector('input[name="pass"], input#email');
+      if (login) return { ok: false, reason: 'not_connected', error: 'مفيش جلسة مسجلة' };
+      const out = [];
+      const seen = {};
+      const nodes = [...document.querySelectorAll('a[href*="/pages/"], a[href*="profile.php?id="], a[href*="/v2.0/"]')];
+      for (const a of nodes) {
+        const href = a.getAttribute('href') || '';
+        const id = (href.match(/\\/pages\\/[^/]+\\/(\\d+)/) || [])[1]
+          || (href.match(/profile\\.php\\?id=(\\d+)/) || [])[1]
+          || (href.match(/\\/(\\d{10,20})/) || [])[1] || '';
+        const name = (a.textContent || '').trim().slice(0, 80);
+        if (!id || !name || name.length < 2) continue;
+        if (seen[id]) continue;
+        seen[id] = 1;
+        const holder = a.closest('div[role="listitem"], div[role="row"], li, div') || a;
+        const img = a.querySelector('img') || holder.querySelector('img');
+        out.push({ id: id, name: name, picture: (img && (img.src || '')) || '' });
+        if (out.length >= 40) break;
+      }
+      if (!out.length) {
+        const body = (document.body && document.body.innerText || '').toLowerCase();
+        const perm = /permission|صلاحي|access|مش مسموح|not available|مفيش وصول/.test(body);
+        return { ok: false, reason: perm ? 'permissions' : 'read_failed', error: perm ? 'صلاحيات ناقصة' : 'مفيش صفوف صفحات في الصفحة', url: location.href };
+      }
+      return { ok: true, pages: out, url: location.href };
+    } catch (e) { return { ok: false, reason: 'read_failed', error: String((e && e.message) || e) }; }
+  })()`,
+};
+
 // تحذيرات القنوات اللي بتوقف الإرسال فورًا
 const WARN_RE = /(?:تحذير|محظور|مقفول|تم إيقاف|تم تعليق|سيتم إيقاف|حسابك|blocked|restricted|suspended|temporarily|unusual activity|verify your|تأكيد هويتك|سجّل الدخول|تسجيل الدخول)/i;
 
@@ -106,4 +143,4 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-module.exports = { LOGIN_URL, HOME_URL, PROBE, WARN_RE, Store, nextDelayMs, looksLikeWarning, sleep };
+module.exports = { LOGIN_URL, HOME_URL, PROBE, PAGES_URL, PAGES_SCRIPT, WARN_RE, Store, nextDelayMs, looksLikeWarning, sleep };

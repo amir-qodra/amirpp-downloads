@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AMIR-pp-sender</title>
+<meta name="theme-color" content="#0b1220">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<style>
+  :root{--ink:#0b1220;--muted:#5b6472;--line:#e3e8f0;--green:#149447;--gold:#d9b95a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#f4f7fb;color:var(--ink)}
+  a{color:#0b5cf0}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+  header.pub-head{background:#0b1220;color:#fff;padding:12px 0}
+  header.pub-head .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand{text-decoration:none;color:inherit;display:flex;align-items:center;gap:9px;cursor:pointer}
+  .back-btn{background:#12a150;color:#fff;text-decoration:none;font-weight:800;font-size:13px;padding:8px 14px;border-radius:10px;white-space:nowrap}
+  .back-btn:hover{background:#0b7a3e}
+  .logo-img{width:38px;height:38px;border-radius:11px;object-fit:cover;background:#0b1220}
+  .bn{font-weight:800;font-size:16px;color:#fff}
+  .bs{font-size:11.5px;color:#9fb0c9}
+  nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  nav a{color:#dbe5f4;text-decoration:none;font-size:13px;padding:8px 12px;border-radius:10px}
+  nav a:hover{background:rgba(255,255,255,.08)}
+  nav a.cta{background:#1b74ff;color:#fff;font-weight:700}
+  h1{font-size:30px;margin:26px 0 6px}
+  .sub{color:var(--muted);margin:0 0 16px;font-size:14.5px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(16,24,40,.04);margin-bottom:14px}
+  .grid{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+  .grid > *{flex:1 1 190px;max-width:300px}
+  .pkg{cursor:pointer;background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px;transition:.12s}
+  .pkg:hover{border-color:#bcd0ff}
+  .pkg.sel{border-color:#1b74ff;box-shadow:0 6px 18px rgba(27,116,255,.14)}
+  .pkg-count{font-size:24px;font-weight:900;line-height:1.15}
+  .pkg-sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .pkg-price{margin-top:10px;font-size:20px;font-weight:900;color:var(--green)}
+  .pkg-price s{color:#9aa4b2;font-size:14px;font-weight:600;margin-inline-start:6px}
+  .premium{position:relative;background:linear-gradient(165deg,#1b1430 0%,#2a1b46 55%,#3a2154 100%);border:2px solid #d9b95a;color:#fff;box-shadow:0 12px 30px rgba(58,33,84,.35)}
+  .premium .pkg-count{color:#fff}
+  .premium .pkg-sub{color:#d9c9f5}
+  .premium .pkg-price{color:#ffd979}
+  .premium-badge{position:absolute;top:-12px;left:12px;background:linear-gradient(90deg,#d9b95a,#f3dd94);color:#2a1b46;font-size:11px;font-weight:900;padding:4px 10px;border-radius:999px;box-shadow:0 4px 10px rgba(0,0,0,.25)}
+  .premium .btn.vip{margin-top:2px}
+  .pkg-tag{display:inline-block;margin-top:8px;background:#eafaf0;color:#0d7538;border:1px solid #bfe3cf;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:800}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font:inherit;font-weight:800;border-radius:12px;padding:11px 16px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+  .btn.primary{background:linear-gradient(180deg,#1b74ff,#0866ff);border-color:#0866ff;color:#fff}
+  .btn.vip{background:linear-gradient(180deg,#22c063,#149447 55%,#0d7538);border:2px solid var(--gold);color:#fff;font-size:16.5px;padding:16px 28px;border-radius:16px;box-shadow:0 6px 16px rgba(16,122,58,.32),inset 0 1px 0 rgba(255,255,255,.38);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .pay-btns{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+  .btn.confirm-ip{background:linear-gradient(180deg,#8b5cf6,#6d28d9 55%,#5b21b6);border:2px solid #f0c96a;color:#fff;font-size:16px;padding:16px 26px;border-radius:16px;box-shadow:0 6px 16px rgba(91,33,182,.3),inset 0 1px 0 rgba(255,255,255,.3);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .btn.confirm-ip .ico{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(240,201,106,.95);font-size:13px}
+  .btn.vf{background:linear-gradient(180deg,#f5343a,#e60000 55%,#b8000a);border:2px solid #f0c96a;color:#fff;font-size:16px;padding:16px 26px;border-radius:16px;box-shadow:0 6px 16px rgba(184,0,10,.3),inset 0 1px 0 rgba(255,255,255,.32);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+  .btn.vf .ico{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(240,201,106,.95);font-size:13px}
+  @media (max-width:600px){
+    .pay-row{flex-direction:column;align-items:stretch;gap:12px}
+    .pay-row > a{align-self:center}
+    .pay-row .btn{width:100%}
+  }
+  .btn.vip .ico{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(217,185,90,.95);font-size:13px}
+  .btn.block{width:100%}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  h2{font-size:18px;margin:22px 0 10px}
+  .pay-head{font-size:16px;font-weight:900;margin:0 0 6px}
+  .handle{font-size:22px;font-weight:900;color:#0b5cf0;letter-spacing:.5px}
+  .pay-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:10px 0 8px}
+  .pay-qr{width:180px;max-width:62vw;border-radius:12px;border:1px solid #d6dbe6;display:block}
+  .tiny{font-size:12px}
+  .muted{color:var(--muted)}
+  .note{background:#fff7e6;border:1px solid #f0dca8;border-radius:12px;padding:12px;font-size:13.5px;color:#7a5b12}
+  .ok{background:#eafaf0;border:1px solid #bfe3cf;color:#0d7538;border-radius:12px;padding:12px;font-size:13.5px}
+  .err{background:#fdecec;border:1px solid #f4c7c7;color:#a01818;border-radius:12px;padding:12px;font-size:13.5px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .drop{border:2px dashed #9aa7bd;border-radius:14px;padding:20px;text-align:center;color:#5b6472;cursor:pointer;font-size:13.5px}
+  .drop.over{border-color:#1b74ff;background:rgba(27,116,255,.06)}
+  select,input[type=file]{font:inherit}
+  select{padding:10px;border-radius:10px;border:1px solid var(--line);background:#fff;min-width:200px}
+  footer{margin:34px 0 26px;color:var(--muted);font-size:12.5px;text-align:center}
+  footer a{color:var(--muted);margin:0 8px}
+</style>
+</head>
+<body>
+<header class="pub-head">
+  <div class="wrap">
+    <a class="brand" href="/" title="رجوع للبرنامج"><img src="/logo-badge.png" alt="Amir++ Sender" class="logo-img"><div><div class="bn"><bdi dir="ltr" style="display:inline-block">Amir++ Sender</bdi></div><div class="bs">حملات إعلانية</div></div></a>
+    <nav>
+      <a class="back-btn" href="/">← رجوع للبرنامج</a>
+      <a href="/plans">خطط الأسعار</a>
+      <a href="/buy">شراء باقة</a>
+      <a href="/download">تنزيل البرنامج</a>
+      <a class="cta" id="nav-account" href="/">تسجيل الدخول</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>شراء باقة</h1>
+  <p class="sub">١) اختار الباقة &nbsp;·&nbsp; ٢) حوّل المبلغ &nbsp;·&nbsp; ٣) ارفع صورة التحويل</p>
+
+  <div id="auth-note" class="note" style="display:none">
+    عشان نربط التحويل بحسابك، سجّل دخول الأول (أو اعمل حساب جديد — أول ٢٠٠ رسالة مجانية).
+    <div class="row" style="margin-top:10px">
+      <a class="btn primary" href="/?next=/buy">تسجيل الدخول</a>
+      <a class="btn" href="/?signup=1&next=/buy">حساب جديد</a>
+    </div>
+  </div>
+
+  <div class="grid" id="pkgs"></div>
+
+  <h2>١) طرق الدفع</h2>
+  <div class="card">
+    <div class="pay-head">إنستا باي — تأكيد خلال ساعة</div>
+    <div class="handle" id="ip-handle">—</div>
+    <div class="pay-row">
+      <a href="/instapay-qr.jpg" target="_blank" rel="noopener"><img src="/instapay-qr.jpg" alt="QR إنستا باي" class="pay-qr"></a>
+      <div class="pay-btns">
+        <a class="btn vip" id="ip-btn" href="#" target="_blank" rel="noopener" style="display:none"><span class="ico">⚡</span><span>ادفع بإنستا باي</span></a>
+        <button class="btn confirm-ip" id="ip-confirm" type="button"><span class="ico">📤</span><span>أكدت التحويل — ارفع صورة التحويل</span></button>
+      </div>
+    </div>
+    <p class="tiny muted" id="ip-alt"></p>
+    <p class="tiny muted">حوّل قيمة الباقة على الرقم/الهاندل ده، أو ادفع بالزرار، وصوّر التحويل وارفعه تحت.</p>
+  </div>
+  <div class="card">
+    <div class="pay-head">فودافون كاش — تأكيد خلال ٢٤ ساعة</div>
+    <div class="handle" id="vf-handle">—</div>
+    <div class="pay-row">
+      <a href="/vodafone-qr.jpg" target="_blank" rel="noopener"><img src="/vodafone-qr.jpg" alt="QR فودافون كاش" class="pay-qr"></a>
+      <button class="btn vf" id="vf-btn" type="button"><span class="ico">📤</span><span>أكدت التحويل — ارفع صورة التحويل</span></button>
+    </div>
+    <p class="tiny muted">حوّل على رقم فودافون كاش ده، وصوّر التحويل وارفعه تحت.</p>
+  </div>
+
+  <h2>٢) ارفع صورة التحويل</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <label class="tiny muted">الباقة المختارة:</label>
+      <select id="pkg-select"></select>
+    </div>
+    <div class="drop" id="drop">اسحب صورة التحويل هنا أو دوس تختار صورة</div>
+    <input type="file" id="file" accept="image/*" style="display:none">
+    <div id="preview" style="margin-top:10px"></div>
+    <div id="msg" style="margin-top:12px"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="send">أكدت التحويل — ارفع صورة التحويل</button>
+      <a class="btn" href="/plans">رجوع للخطط</a>
+    </div>
+  </div>
+
+  <footer>
+    <a href="/plans">خطط الأسعار</a> · <a href="/buy">الشراء</a> · <a href="/download">تنزيل البرنامج</a> · <a href="/terms">اتفاقية الاستخدام</a>
+    <div style="margin-top:8px">Amir++ Sender — المطور AMIR</div>
+  </footer>
+</div>
+
+<script src="/pub-buy.js?v=6874cdf8cb"></script>
+</body>
+</html>
