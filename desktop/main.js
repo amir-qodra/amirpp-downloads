@@ -79,10 +79,16 @@ if (!gotLock) {
 }
 
 function showWindow() {
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
+  // أي استدعاء على نافذة لازم يتأكد إنها موجودة ولسه حية
+  try {
+    if (win && win.isDestroyed()) win = null;
+    if (!win) { createWindow(); return; }
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  } catch (e) {
+    try { win = null; createWindow(); } catch (e2) { /* ignore */ }
+  }
 }
 
 function createWindow() {
