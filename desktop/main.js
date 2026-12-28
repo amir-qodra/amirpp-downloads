@@ -296,6 +296,8 @@ let waToken = null;
 let waBusy = false;
 let waPaused = false;
 let lastBridgeState = '';
+let lastSentId = '';
+let repeatCount = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -431,28 +433,62 @@ function bridgeCall(pathname, payload, method) {
   });
 }
 
+// إرسال من داخل الصفحة نفسها — مفيش تنقّل ولا فتح/قفل نوافذ
 async function waSend(phone, text) {
-  if (!waWin || waWin.isDestroyed()) return { ok: false, note: 'نافذة واتساب اتقفلت' };
-  await waWin.loadURL(WA_URL + '/send?phone=' + phone);
-  let ready = false;
-  for (let i = 0; i < 30; i++) {
-    await sleep(700);
-    ready = await waExec(`!!(document.querySelector('footer div[contenteditable="true"]') || document.querySelector('div[contenteditable="true"][data-tab]'))`);
-    if (ready) break;
+  const w = waEnsure(true);
+  if (!w || w.isDestroyed()) return { ok: false, note: 'نافذة واتساب اتقفلت', via: 'none' };
+  // (١) دالة الإرسال الداخلية بتاعة واتساب (store) — أسرع وأثبت، ومن غير أي تنقّل
+  const chatId = phone + '@c.us';
+  const snippet = waStore.STORE_SEND_SNIPPET(chatId, text);
+  for (const m of [['cdp', waCdpEval], ['script-tag', waScriptTagEval]]) {
+    let r = null;
+    try { r = await m[1](snippet, 20000); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+    const v = r && r.ok ? r.value : null;
+    if (v && v.ok) return { ok: true, note: '', via: 'store-' + m[0] };
+    if (v && v.reason && v.reason !== 'no-chunk' && v.reason !== 'no-req') {
+      // الصفحة شغالة بس الإرسال الداخلي رفض — بنكمل للكتابة
+    }
   }
-  if (!ready) return { ok: false, note: 'الرقم مش على واتساب أو الصفحة مفتوحة' };
-  await waExec(`(() => { const el = document.querySelector('footer div[contenteditable="true"]') || document.querySelector('div[contenteditable="true"][data-tab]'); el.focus(); return true; })()`);
-  await sleep(400 + Math.random() * 900);
-  for (const ch of text) {
-    waWin.webContents.sendInputEvent({ type: 'char', keyCode: ch });
-    await sleep(35 + Math.random() * 110);
+  // (٢) الكتابة والضغط من غير تنقّل: بحث في القايمة → افتح المحادثة → اكتب → Enter
+  const typeSend = `(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const num = ${JSON.stringify(phone)};
+    const txt = ${JSON.stringify(text)};
+    const box = document.querySelector('#side div[contenteditable="true"], #side [role="textbox"], header div[contenteditable="true"]');
+    if (!box) return { ok: false, reason: 'no-search-box' };
+    box.focus();
+    document.execCommand('selectAll', false, null);
+    document.execCommand('delete', false, null);
+    document.execCommand('insertText', false, num);
+    await sleep(2200);
+    const rows = Array.from(document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"], #pane-side div[role="button"]')).filter((x) => (x.innerText || '').replace(/\D/g, '').includes(num));
+    const row = rows[0] || document.querySelector('#pane-side [role="listitem"], #pane-side [role="row"]');
+    if (!row) return { ok: false, reason: 'no-chat-row' };
+    row.click();
+    await sleep(2000);
+    const foot = document.querySelector('footer div[contenteditable="true"], div[contenteditable="true"][data-tab="10"], div[contenteditable="true"][data-tab="6"]');
+    if (!foot) return { ok: false, reason: 'no-compose-box' };
+    foot.focus();
+    document.execCommand('insertText', false, txt);
+    await sleep(600);
+    const shown = (document.body.innerText || '').includes(txt.slice(0, 14));
+    const ev = (k) => new KeyboardEvent(k, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true });
+    foot.dispatchEvent(ev('keydown'));
+    foot.dispatchEvent(ev('keypress'));
+    foot.dispatchEvent(ev('keyup'));
+    await sleep(1800);
+    return { ok: true, typed: shown };
+  })()`;
+  for (const m of [['cdp', waCdpEval], ['script-tag', waScriptTagEval]]) {
+    let r = null;
+    try { r = await m[1](typeSend, 30000); } catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+    const v = r && r.ok ? r.value : null;
+    if (v && v.ok) return { ok: true, note: '', via: 'type-' + m[0] };
+    if (v && v.reason) return { ok: false, note: String(v.reason), via: 'type-' + m[0] };
   }
-  await sleep(300 + Math.random() * 600);
-  waWin.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-  waWin.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
-  await sleep(1500);
-  const shown = await waExec(`document.body.innerText.includes(${JSON.stringify(text.slice(0, 18))})`);
-  return { ok: !!shown, note: shown ? '' : 'الرسالة مش ظاهرة في المحادثة' };
+  const v0 = await waExec(typeSend);
+  if (v0 && v0.ok) return { ok: true, note: '', via: 'type-exec' };
+  return { ok: false, note: String((v0 && v0.reason) || 'فشل الإرسال'), via: 'type-exec' };
 }
 
 async function waLoop() {
@@ -487,7 +523,17 @@ async function waLoop() {
       return;
     }
     const res = await waSend(phone, nx.item.text);
+    deskLog('whatsapp', 'main', 'bridge-send', 'to=' + phone + ' | result=' + (res.ok ? 'ok' : 'fail') + ' | reason=' + String(res.note || ('via:' + (res.via || '?'))) + ' | via=' + String(res.via || '?'));
     await bridgeCall('/api/bridge/report', { id: nx.item.id, status: res.ok ? 'sent' : 'failed', note: res.note || '' });
+    // حماية: لو السيرفر بيرجع نفس العنصر كل مرة، منلفّش بلا نهاية
+    if (lastSentId === nx.item.id) {
+      repeatCount++;
+      if (repeatCount >= 3) {
+        deskLog('whatsapp', 'main', 'bridge-send', 'وقف: نفس العنصر ' + nx.item.id + ' رجع ' + repeatCount + ' مرات');
+        stopBridge();
+        notify('الجسر وقف', 'السيرفر بيرجع نفس الرسالة كل مرة — اتوقفنا عشان منلفّش.');
+      }
+    } else { lastSentId = nx.item.id; repeatCount = 0; }
   } finally {
     waBusy = false;
   }

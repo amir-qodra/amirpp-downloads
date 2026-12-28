@@ -2567,11 +2567,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.57';
+const APP_VERSION = '1.0.58';
 const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
-const LATEST_VERSION = 'v1.0.57';
+const LATEST_VERSION = 'v1.0.58';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قراءة واتساب بقت بالـ CDP (main world) وبعدين script tag وبعدين executeJavaScript وبعدين IndexedDB — مع لوج بالطريقة اللي نجحت وعدد المحادثات والأرقام والجروبات.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': الإرسال بقى من داخل صفحة واتساب نفسها (دالة الإرسال الداخلية ثم كتابة في الصفحة) من غير ما النافذة تتنقّل أو تتقفل، مع سطر لوج لكل رسالة bridge-send.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2581,8 +2581,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.57', apk: 'v1.0.0', portable: '1.0.57' };
+const FALLBACK_VERSION = { setup: '1.0.58', apk: 'v1.0.0', portable: '1.0.58' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.58.exe': 'setup',
   'Amir-Sender-Setup-1.0.57.exe': 'setup',
   'Amir-Sender-Setup-1.0.56.exe': 'setup',
   'Amir-Sender-Setup-1.0.55.exe': 'setup',
