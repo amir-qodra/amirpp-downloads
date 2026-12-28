@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('amirppDesktop', {
   channelStatus: (payload) => ipcRenderer.invoke('channel:status', payload),
   channelSend: (payload) => ipcRenderer.invoke('channel:send', payload),
   channelStop: () => ipcRenderer.invoke('channel:stop'),
+  campaignKick: (payload) => ipcRenderer.invoke('campaign:kick', payload),
   channelList: () => ipcRenderer.invoke('channel:list'),
   onChannelLog: (cb) => { ipcRenderer.on('channel:log', (_e, row) => cb(row)); },
   onScrapeProgress: (cb) => {
