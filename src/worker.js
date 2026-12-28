@@ -2493,9 +2493,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.23';
-const APP_RELEASED_AT = '2026-12-28T03:32:00Z';
-const LATEST_VERSION = 'v1.0.23';
+const APP_VERSION = '1.0.24';
+const APP_RELEASED_AT = '2026-12-28T03:36:00Z';
+const LATEST_VERSION = 'v1.0.24';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': زر رجوع في البوابة، قراءة صفحاتك باسمها وصورتها، نافذة تحديث عند الفتح.' };
   try {
@@ -2507,8 +2507,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: 'v1.0.23', apk: 'v1.0.0', portable: 'v1.0.14' };
+const FALLBACK_VERSION = { setup: 'v1.0.24', apk: 'v1.0.0', portable: 'v1.0.14' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.24.exe': 'setup',
   'Amir-Sender-Setup-1.0.23.exe': 'setup',
   'Amir-Sender-Setup-1.0.22.exe': 'setup',
   'Amir-Sender-Setup-1.0.21.exe': 'setup',
@@ -2551,6 +2552,24 @@ async function handleStableDownload(env, url, request) {
     if (head === 'latest') ver = LATEST_VERSION;
     else if (/^v\d+\.\d+\.\d+$/.test(head)) ver = head;
   }
+  // تحديث الكود بس: app.asar (ميجا قليلة)
+  if (fileName === 'app.asar') {
+    let man = null;
+    let blob = null;
+    try { man = await env.DL.get(ver + '/asar-manifest', 'json'); } catch (e) { man = null; }
+    try { blob = await env.DL.get(ver + '/asar', 'arrayBuffer'); } catch (e) { blob = null; }
+    if (!blob && ver !== LATEST_VERSION) {
+      try { blob = await env.DL.get(LATEST_VERSION + '/asar', 'arrayBuffer'); } catch (e) { blob = null; }
+      try { man = await env.DL.get(LATEST_VERSION + '/asar-manifest', 'json'); } catch (e) { man = null; }
+    }
+    if (!blob) return new Response('asar مش موجود', { status: 404, headers: { 'cache-control': 'no-store' } });
+    return new Response(request.method === 'HEAD' ? null : blob, { status: 200, headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': String(blob.byteLength),
+      'cache-control': 'no-store',
+      'x-amirpp-sha256': (man && man.sha256) || '',
+    } });
+  }
   // blockmap للتحديث التفاضلي: electron-updater بيطلبه جنب الملف
   if (fileName.endsWith('.blockmap')) {
     const baseName = fileName.slice(0, -'.blockmap'.length);
@@ -2565,7 +2584,7 @@ async function handleStableDownload(env, url, request) {
       return new Response(bm, { status: 200, headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=3600', 'content-length': String(bm.byteLength) } });
     }
   }
-  if (!DL_FILES[fileName]) return new Response('الملف مش موجود', { status: 404, headers: { 'cache-control': 'no-store' } });
+  if (!DL_FILES[fileName] && fileName !== 'app.asar') return new Response('الملف مش موجود', { status: 404, headers: { 'cache-control': 'no-store' } });
   const slug = DL_FILES[fileName];
 
   let manifest = null;
@@ -2768,25 +2787,31 @@ export default {
     }
     if (url.pathname === '/api/latest') {
       const rel = await getRelease(env);
+      let asarMan = null;
+      try { asarMan = await env.DL.get(LATEST_VERSION + '/asar-manifest', 'json'); } catch (e) { asarMan = null; }
       return new Response(JSON.stringify({
         version: rel.version,
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80444792,
-        sizeMB: Math.round(80444792 / 1048576),
+        size: 80444847,
+        sizeMB: Math.round(80444847 / 1048576),
         stopsCampaigns: false,
+        asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
       }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
     if (url.pathname === '/api/version') {
       const rel = await getRelease(env);
+      let asarV = null;
+      try { asarV = await env.DL.get(LATEST_VERSION + '/asar-manifest', 'json'); } catch (e) { asarV = null; }
       const body = JSON.stringify({
         version: rel.version,
         force: !!rel.force,
         url: '/dl/Amir-Sender-Setup-' + String(LATEST_VERSION).replace(/^v/, '') + '.exe',
         archive: '/dl/' + (String(rel.version || '').startsWith('v') ? rel.version : 'v' + rel.version) + '/Amir-Sender-Portable.zip',
         notes: rel.notes,
+        asar: asarV ? { url: '/dl/latest/app.asar', size: asarV.size, sha256: asarV.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
       });
       return new Response(body, {
@@ -2800,11 +2825,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: KSlIhzE7wxW1hRzI4sUvJkK1nkDtqVSMxQVWsWyL0ev2wKc8rXMMRiTY23SvRBVu0MwNiAazraRBXH+VpQgENg==',
-        '    size: 80444792',
+        '    sha512: iLfjE/eeqD6YtSlKJwRfJgf3jliSPAwuOJiZImnBBBnIn7ixnLl9WpkrWpj+egtrX5p3iH4Pbe8rL7lgQw+aYw==',
+        '    size: 80444847',
+        '    blockMapSize: 85652',
         'path: ' + fname,
-        'sha512: KSlIhzE7wxW1hRzI4sUvJkK1nkDtqVSMxQVWsWyL0ev2wKc8rXMMRiTY23SvRBVu0MwNiAazraRBXH+VpQgENg==',
-        "releaseDate: '2026-12-28T03:32:00.000Z'",
+        'sha512: iLfjE/eeqD6YtSlKJwRfJgf3jliSPAwuOJiZImnBBBnIn7ixnLl9WpkrWpj+egtrX5p3iH4Pbe8rL7lgQw+aYw==',
+        "releaseDate: '2026-12-28T03:36:00.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });

@@ -32,3 +32,4 @@ jobs:
             desktop/dist/*.zip
             desktop/dist/*.yml
             desktop/dist/*.blockmap
+            desktop/dist/win-unpacked/resources/app.asar

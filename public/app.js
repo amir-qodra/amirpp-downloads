@@ -1849,9 +1849,10 @@
         const j = await r.json();
         const box = $('upd-info');
         if (!box) return;
-        const mb = j.sizeMB || Math.round((j.size || 0) / 1048576);
-        updTotal = Number(j.size || 0) || 0;
-        box.innerHTML = 'حجم التحديث: <b>' + mb + ' ميجا</b><br>' +
+        const asarMB = (j.asar && j.asar.size) ? Math.max(1, Math.round(j.asar.size / 1048576)) : 0;
+        const mb = asarMB || j.sizeMB || Math.round((j.size || 0) / 1048576);
+        updTotal = (j.asar && j.asar.size) ? Number(j.asar.size) : (Number(j.size || 0) || 0);
+        box.innerHTML = 'حجم التحديث: <b>' + mb + ' ميجا</b>' + (asarMB ? ' (تحديث الكود بس — مش الملف الكامل)' : '') + '<br>' +
           (j.stopsCampaigns
             ? '<span style="color:#b91c1c;font-weight:800">تنبيه: التحديث ده هيوقف الحملات الشغالة — خلّصها الأول أو ابدأه بعد ما تخلص.</span>'
             : 'بينزل في هدوء في الخلفية، ومش بيوقف شغلك — كمّل عادي وهو بينزّل.') +

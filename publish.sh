@@ -49,6 +49,19 @@ upload() { # $1=file $2=slug $3=name
   echo "  $slug manifest: parts=$parts size=$size"
 }
 
+ASAR=$(find "$OUT" -maxdepth 3 -name "app.asar" | head -1)
+if [ -n "$ASAR" ]; then
+  ASHA=$(sha256sum "$ASAR" | cut -d' ' -f1)
+  ASIZE=$(stat -c%s "$ASAR")
+  CLOUDFLARE_API_TOKEN=$(cat /workspace/mc/.cftoken) npx wrangler kv key put \
+    "v$VER/asar" --path "$ASAR" --namespace-id "$NS" --remote >/dev/null 2>&1
+  printf '{"size":%s,"sha256":"%s"}' "$ASIZE" "$ASHA" > "$OUT/m-asar.json"
+  CLOUDFLARE_API_TOKEN=$(cat /workspace/mc/.cftoken) npx wrangler kv key put \
+    "v$VER/asar-manifest" --path "$OUT/m-asar.json" --namespace-id "$NS" --remote >/dev/null 2>&1
+  echo "  asar uploaded: $ASIZE bytes sha $ASHA"
+else
+  echo "  no app.asar in artifact"
+fi
 BM=$(find "$OUT" -maxdepth 2 -iname "*.blockmap" | head -1)
 if [ -n "$BM" ]; then
   CLOUDFLARE_API_TOKEN=$(cat /workspace/mc/.cftoken) npx wrangler kv key put \
