@@ -2656,8 +2656,10 @@ async function handleDownload(env, url) {
   } catch {
     /* ignore */
   }
-  if (url.pathname.endsWith('.exe')) return Response.redirect('/dl/Amir-Sender-Setup-1.0.21.exe', 302);
+  if (url.pathname.endsWith('.exe')) return Response.redirect(url.origin + '/dl/latest/Amir-Sender-Setup.exe', 302);
   if (url.pathname.endsWith('.zip')) {
+    return Response.redirect(url.origin + '/dl/latest/Amir-Sender-Portable.zip', 302);
+    /* eslint-disable no-unreachable */
     let zip = DEFAULT_PORTABLE;
     try {
       const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'download_zip_url'").first();
