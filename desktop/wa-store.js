@@ -5,12 +5,25 @@
 //   - جهات الاتصال: عناصرها فيها isMyContact
 //   - الجروبات: عناصرها فيها participants + id تنتهي بـ @g.us
 
-const STORE_LIST_SNIPPET = `(() => {
-  const chunk = window.webpackChunkwhatsapp_web_client || window.webpackChunk_WAWebClient || window.webpackChunkWhatsappWebClient;
-  if (!chunk) return { ok: false, reason: 'no-chunk' };
-  let req = null;
-  try { chunk.push([['wa-store-' + Date.now()], {}, (r) => { req = r; }]); } catch (e) { return { ok: false, reason: 'push-fail' }; }
-  if (!req || !req.m) return { ok: false, reason: 'no-req' };
+const STORE_LIST_SNIPPET = `(async () => {
+  const names = ['webpackChunkwhatsapp_web_client', 'webpackChunk_WAWebClient', 'webpackChunkWhatsappWebClient', 'webpackChunk_whatsapp_web'];
+  const findReq = () => {
+    for (const n of names) {
+      const c = window[n];
+      if (!c || typeof c.push !== 'function') continue;
+      let r = null;
+      try { c.push([['wa-probe-' + Date.now() + '-' + Math.random()], {}, (x) => { r = x; }]); } catch (e) { continue; }
+      if (r && r.m) return r;
+    }
+    if (typeof window.require === 'function' && window.require.m) return window.require;
+    return null;
+  };
+  let req = findReq();
+  for (let i = 0; !req && i < 12; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    req = findReq();
+  }
+  if (!req) return { ok: false, reason: 'no-req' };
   const chatsColl = { v: null }, contactColl = { v: null }, groupColl = { v: null };
   const ids = Object.keys(req.m);
   for (let i = 0; i < ids.length; i++) {

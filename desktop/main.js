@@ -478,9 +478,25 @@ function scrapeProgress(payload) {
 }
 
 async function ensureWaWindow(senderId) {
-  // السحب من نفس نافذة الربط الواحدة (مش نافذة ولا جلسة منفصلة)
-  if (waWin && !waWin.isDestroyed()) return waWin;
-  waWin = waSingleWin(true);
+  // السحب من نفس نافذة الربط الواحدة (مش نافذة ولا جلسة منفصلة) — ولازم تكون مرسومة
+  if (!waWin || waWin.isDestroyed()) waWin = waSingleWin(true);
+  try {
+    if (!waWin.isVisible()) waWin.show();
+    waWin.focus();
+  } catch (e) { /* ignore */ }
+  // نتأكد إنها على واتساب فعلًا (مش صفحة تانية/خطأ) وإن الواجهة اتحمّلت
+  try {
+    const u = String(waWin.webContents.getURL() || '');
+    if (!/web\.whatsapp\.com/i.test(u)) {
+      await waWin.loadURL(WA_URL).catch(() => {});
+      await sleep(4000);
+    }
+    for (let i = 0; i < 30; i++) {
+      const ok = await waExec(`!!(document.querySelector('#app') || document.querySelector('#pane-side'))`);
+      if (ok) break;
+      await sleep(1000);
+    }
+  } catch (e) { /* ignore */ }
   return waWin;
 }
 
@@ -514,6 +530,9 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
     let storeSrc = 'dom';
     try {
       const storeRes = await waExec(waStore.STORE_LIST_SNIPPET);
+    deskLog('whatsapp', 'main', 'store-scan', storeRes && storeRes.ok
+      ? ('نجح — ' + Number((storeRes.chats || []).length) + ' محادثة')
+      : ('فشل (' + String((storeRes && storeRes.reason) || 'unknown') + ') — رجعنا للشاشة'));
       if (storeRes && storeRes.ok && Array.isArray(storeRes.chats) && storeRes.chats.length) {
         storeSrc = 'store';
         storeGroups = storeRes.groups || null;
