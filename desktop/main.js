@@ -305,6 +305,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (النوافذ المخفية بتتبطّأ ومش بترسم، فالقراءة منها بترجع فاضي)
 function waEnsure(show) {
   if (waWin && !waWin.isDestroyed()) {
+    try { if (!/web\.whatsapp\.com/i.test(String(waWin.webContents.getURL() || '')) && !waWin.webContents.isLoading()) waWin.loadURL(WA_URL).catch(() => {}); } catch (e) { /* ignore */ }
     if (show !== false) { try { if (!waWin.isVisible()) waWin.show(); } catch (e) { /* ignore */ } }
     return waWin;
   }
@@ -322,6 +323,10 @@ function waEnsure(show) {
 async function waCdpEval(js, ms) {
   const w = waEnsure(true);
   if (!w || w.isDestroyed()) return { ok: false, error: 'no-window' };
+  if (!/web\.whatsapp\.com/i.test(String(w.webContents.getURL() || ''))) {
+    const ok = await waLoadAndWait(w, 45000);
+    if (!ok) return { ok: false, error: 'page-not-loaded' };
+  }
   const dbg = w.webContents.debugger;
   try { if (!dbg.isAttached()) dbg.attach('1.3'); } catch (e) { /* متصل بالفعل */ }
   try {
@@ -353,6 +358,24 @@ async function waScriptTagEval(js, ms) {
     if (v) return { ok: true, value: v };
   }
   return { ok: false, error: 'timeout' };
+}
+
+// نحمّل web.whatsapp.com فعلًا ونستنى did-finish-load قبل أي تنفيذ
+async function waLoadAndWait(w, ms) {
+  if (!w || w.isDestroyed()) return false;
+  const hasWa = () => /web\.whatsapp\.com/i.test(String((() => { try { return w.webContents.getURL(); } catch (e) { return ''; } })()));
+  if (hasWa() && !w.webContents.isLoading()) return true;
+  const loaded = new Promise((res) => {
+    let done = false;
+    const fin = (v) => { if (!done) { done = true; res(v); } };
+    try { w.webContents.once('did-finish-load', () => fin(true)); } catch (e) { fin(false); }
+    setTimeout(() => fin(false), ms || 45000);
+  });
+  if (!hasWa()) {
+    try { await w.loadURL(WA_URL); } catch (e) { /* ignore */ }
+  }
+  await loaded;
+  return hasWa();
 }
 
 function waWinInfo() {
@@ -600,20 +623,16 @@ async function ensureWaWindow(senderId) {
     if (!waWin.isVisible()) waWin.show();
     waWin.focus();
   } catch (e) { /* ignore */ }
-  deskLog('whatsapp', String(senderId || 'default'), 'wa-win', 'نافذة السحب: ' + waWinInfo());
-  // نتأكد إنها على واتساب فعلًا (مش صفحة تانية/خطأ) وإن الواجهة اتحمّلت
-  try {
-    const u = String(waWin.webContents.getURL() || '');
-    if (!/web\.whatsapp\.com/i.test(u)) {
-      await waWin.loadURL(WA_URL).catch(() => {});
-      await sleep(4000);
-    }
-    for (let i = 0; i < 30; i++) {
-      const ok = await waExec(`!!(document.querySelector('#app') || document.querySelector('#pane-side'))`);
-      if (ok) break;
-      await sleep(1000);
-    }
-  } catch (e) { /* ignore */ }
+  deskLog('whatsapp', String(senderId || 'default'), 'wa-win', 'قبل التحميل: ' + waWinInfo());
+  // نحمّل الصفحة الأول ونستنى did-finish-load، وبعد كده نستنى الواجهة
+  let okLoad = false;
+  try { okLoad = await waLoadAndWait(waWin, 45000); } catch (e) { okLoad = false; }
+  let ready = false;
+  for (let i = 0; i < 60 && !ready; i++) {
+    ready = await waExec(`!!(document.querySelector('#app') || document.querySelector('#pane-side'))`);
+    if (!ready) await sleep(1000);
+  }
+  deskLog('whatsapp', String(senderId || 'default'), 'wa-win', 'بعد التحميل: loaded=' + (okLoad ? 1 : 0) + ' ready=' + (ready ? 1 : 0) + ' | ' + waWinInfo());
   return waWin;
 }
 
