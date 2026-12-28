@@ -2,7 +2,8 @@
 # نشر نسخة جديدة: ينزّل الأرتيفاكت من GitHub، يقسمه ويرفعه على KV، ويحدّث نسخة الوركر
 # الاستخدام: ./publish.sh <run_id> <version>   مثال: ./publish.sh 52216551245 1.0.22
 set -e
-cd "$(dirname "$0")"
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
 RUN_ID="$1"
 VER="$2"
 [ -z "$RUN_ID" ] || [ -z "$VER" ] && { echo "usage: ./publish.sh <run_id> <version>"; exit 1; }
@@ -73,4 +74,4 @@ fi
 [ -n "$EXE" ] && upload "$EXE" setup "Amir-Sender-Setup-$VER.exe"
 [ -n "$ZIP" ] && upload "$ZIP" portable "Amir-Sender-Portable.zip"
 echo DONE
-bash "$(dirname "$0")/kv-clean.sh" 2 || true
+bash "$ROOT/kv-clean.sh" 2 || true
