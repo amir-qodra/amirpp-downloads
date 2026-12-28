@@ -17,12 +17,23 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: build installer
         working-directory: desktop
-        run: npx electron-builder --win nsis --publish never
+        run: npx electron-builder --win --publish never
       - name: Syntax check desktop JS
         shell: bash
         run: |
           cd desktop
           for f in main.js preload.js wa-scan.js channels.js; do node --check "$f"; done
+
+      - name: Verify packaged resources
+        shell: bash
+        run: |
+          set -e
+          R=desktop/dist/win-unpacked/resources
+          ls -la "$R"
+          test -f "$R/app.asar" || { echo "MISSING app.asar"; exit 1; }
+          test -f "$R/app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
+          cat "$R/app-update.yml"
+          ls desktop/dist/*.blockmap || { echo "MISSING blockmap"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:

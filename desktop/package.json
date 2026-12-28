@@ -1,7 +1,7 @@
 {
   "name": "amirpp-campaigns",
   "productName": "Amir++ Sender",
-  "version": "1.0.25",
+  "version": "1.0.26",
   "description": "Amir++ Sender desktop app",
   "main": "main.js",
   "author": "Amir++ Sender",
@@ -61,7 +61,13 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico"
     },
-    "artifactName": "Amir-Sender-Setup-${version}.${ext}"
+    "artifactName": "Amir-Sender-Setup-${version}.${ext}",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://messenger-campaigns.ameer-71694.workers.dev/updates"
+      }
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
