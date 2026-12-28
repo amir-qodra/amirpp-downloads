@@ -295,6 +295,7 @@ let waTimer = null;
 let waToken = null;
 let waBusy = false;
 let waPaused = false;
+let lastBridgeState = '';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -431,6 +432,11 @@ async function waLoop() {
       stopBridge();
       return;
     }
+    const bState = st.logged ? 'connected' : 'off';
+    if (bState !== lastBridgeState) {
+      lastBridgeState = bState;
+      deskLog('whatsapp', 'main', 'bridge', 'token=' + (waToken ? 'ok' : 'fail') + ' | state=' + bState + ' | campaign-check=' + (st.logged ? 'pass' : 'fail'));
+    }
     if (!st.logged) {
       await bridgeCall('/api/bridge/state', { status: 'pairing', info: 'مستني مسح الكود' });
       return;
@@ -480,6 +486,9 @@ ipcMain.handle('wa:start', async (_e, payload) => {
   waWin.on('closed', () => { waWin = null; });
   waTimer = setInterval(waLoop, 6000);
   setTimeout(waLoop, 3000);
+  // بعد ما الجسر يبدأ، نتابع الحالة من الـ main عشان الربط يتسجل على السيرفر (accounts/connect + bridge ready)
+  startWaWatch();
+  deskLog('whatsapp', 'main', 'bridge', 'token=' + (waToken ? 'ok' : 'fail') + ' | state=off | campaign-check=fail | بدأ الجسر');
   return { ok: true };
 });
 

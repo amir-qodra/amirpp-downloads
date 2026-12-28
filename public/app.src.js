@@ -804,11 +804,11 @@
       const desk = window.amirppDesktop;
       if (!desk || typeof desk.bridgeStart !== 'function') { toast('افتح البرنامج من نسخة الويندوز عشان تشتغل واتساب', 'err'); return; }
       const senders = (state.data && state.data.senders) || [];
-      const sn = senders.find((x) => x.active) || senders[0];
-      if (!sn) { toast('اربط واتساب الأول من صفحة الأرقام', 'err'); return; }
+      const sn = senders.find((x) => x.active) || senders[0] || null;
       try {
-        const tk = await api('/bridge/token', { method: 'POST', body: { senderId: sn.id } });
-        const out = await desk.bridgeStart({ senderId: sn.id, token: tk.token });
+        const tk = await api('/bridge/token', { method: 'POST', body: { senderId: sn ? sn.id : '' } });
+        if (tk && tk.senderId && !sn) { try { await loadSenders(); } catch (e) { /* ignore */ } }
+        const out = await desk.bridgeStart({ senderId: tk.senderId, token: tk.token });
         if (!out || !out.ok) throw new Error((out && out.error) || 'مش قادر أشغّل جسر واتساب');
       } catch (e) {
         toast('اربط واتساب الأول: ' + (e.message || ''), 'err');
@@ -2085,7 +2085,15 @@
           const nm = String(ev.name || ev.handle || '').trim();
           const nmEl = $('cn-name');
           if (nmEl && nm && !String(nmEl.value || '').trim()) nmEl.value = nm;
-          await api('/accounts/connect', { method: 'POST', body: { channel: ev.channel, pageName: nm || 'حسابي', accountName: nm || 'حسابي' } });
+          await api('/accounts/connect', { method: 'POST', body: { channel: ev.channel, pageName: nm || 'حسابي', accountName: nm || 'حسابي', phone: String(ev.handle || '').replace(/[^0-9]/g, '') } });
+          // واتساب: الربط لازم يشغّل الجسر على طول، وإلا الحملة هتفضل فاكرة إنه مش مربوط
+          if (ev.channel === 'whatsapp' && window.amirppDesktop && typeof window.amirppDesktop.bridgeStart === 'function') {
+            try {
+              const tk = await api('/bridge/token', { method: 'POST', body: { senderId: '', phone: String(ev.handle || '').replace(/[^0-9]/g, '') } });
+              const bo = await window.amirppDesktop.bridgeStart({ senderId: tk.senderId, token: tk.token });
+              if (!bo || !bo.ok) console.warn('bridge start failed', bo);
+            } catch (e) { /* ignore */ }
+          }
           stopCnPoll();
           cnDone = true;
           const mm = $('modal-connect');

@@ -1104,6 +1104,18 @@ async function handleApi(request, env, url) {
        ON CONFLICT(user_id, channel) DO UPDATE SET status = 'connected', account_name = excluded.account_name,
          page_name = excluded.page_name, page_id = excluded.page_id, connected_at = excluded.connected_at, updated_at = excluded.updated_at`,
     ).bind(crypto.randomUUID(), user.id, channel, accountName, pageName, pageId, new Date().toISOString(), new Date().toISOString()).run();
+    // واتساب: الربط لازم يخلي فيه رقم مضاف، وإلا الحملة مش هتلاقي جسر تشغله
+    if (channel === 'whatsapp') {
+      const cnt = await env.DB.prepare('SELECT COUNT(*) AS n FROM senders WHERE user_id = ?').bind(user.id).first();
+      if (!cnt || !Number(cnt.n)) {
+        const phone = String((body && body.phone) || '').replace(/[^0-9]/g, '');
+        await env.DB.prepare(
+          `INSERT INTO senders (id, user_id, label, phone, channel, status, daily_limit, hourly_limit, warmup_start, active, created_at)
+           VALUES (?, ?, ?, ?, 'whatsapp_browser', 'safe', 100, 20, ?, 1, ?)`,
+        ).bind(crypto.randomUUID(), user.id, accountName || 'واتساب', phone, new Date().toISOString().slice(0, 10), new Date().toISOString()).run();
+        await audit(env, user, 'sender_auto', 'رقم واتساب اتضاف تلقائيًا بعد الربط', request);
+      }
+    }
     await audit(env, user, 'account_connected', 'ربط حساب ' + channel, request);
     return json({ ok: true });
   }
@@ -1477,9 +1489,21 @@ async function handleApi(request, env, url) {
 
   if (path === '/api/bridge/token' && method === 'POST') {
     const body = await readBody(request);
-    const senderId = String((body && body.senderId) || '');
-    const sender = await env.DB.prepare('SELECT * FROM senders WHERE id = ? AND user_id = ?').bind(senderId, user.id).first();
-    if (!sender) return fail('ضيف رقم واتساب الأول');
+    const wantId = String((body && body.senderId) || '');
+    let sender = wantId ? await env.DB.prepare('SELECT * FROM senders WHERE id = ? AND user_id = ?').bind(wantId, user.id).first() : null;
+    if (!sender) sender = await env.DB.prepare('SELECT * FROM senders WHERE user_id = ? ORDER BY created_at ASC LIMIT 1').bind(user.id).first();
+    if (!sender) {
+      // مفيش رقم مضاف خالص: بنضيف واحد من الرقم اللي جاي من نافذة واتساب (أو فاضي) بدل ما نرفض
+      const phone = String((body && body.phone) || '').replace(/[^0-9]/g, '');
+      const nid = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO senders (id, user_id, label, phone, channel, status, daily_limit, hourly_limit, warmup_start, active, created_at)
+         VALUES (?, ?, ?, ?, 'whatsapp_browser', 'safe', 100, 20, ?, 1, ?)`,
+      ).bind(nid, user.id, 'واتساب', phone, new Date().toISOString().slice(0, 10), new Date().toISOString()).run();
+      sender = await env.DB.prepare('SELECT * FROM senders WHERE id = ?').bind(nid).first();
+      await audit(env, user, 'sender_auto', 'رقم واتساب اتضاف تلقائيًا وقت تشغيل الجسر', request);
+    }
+    const senderId = sender.id;
     const token = randomHex(32);
     const now = new Date().toISOString();
     await env.DB.prepare('DELETE FROM wa_bridge WHERE sender_id = ?').bind(senderId).run();
