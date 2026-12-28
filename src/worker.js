@@ -1397,6 +1397,22 @@ async function handleApi(request, env, url) {
       return json({ ok: true, refunded: unsent, user: publicUser(fresh) });
     }
 
+    // حماية: حملة معلّقة على البرنامج من غير أي نبضة لمدة ٥ دقايق → تتقفل وترجّع الرصيد
+    if (row.status === 'awaiting_desktop') {
+      const upd = new Date(row.updated_at || row.created_at || 0).getTime();
+      if (upd && Date.now() - upd > 5 * 60 * 1000) {
+        const unsent0 = Math.max(0, Number(row.total || 0) - Number(row.sent || 0) - Number(row.failed || 0));
+        const mult0 = creditsFor(row.channel || 'facebook');
+        const unl0 = !!user.unlimited && user.unlimited_expiry && new Date(user.unlimited_expiry).getTime() > Date.now();
+        await env.DB.prepare("UPDATE campaigns SET status = 'stopped', stopped_reason = 'no_bridge', updated_at = ? WHERE id = ?")
+          .bind(new Date().toISOString(), id).run();
+        if (unsent0 > 0 && !unl0) {
+          await env.DB.prepare('UPDATE users SET remaining = remaining + ? WHERE id = ?').bind(unsent0 * mult0, user.id).run();
+        }
+        return json({ done: true, status: 'stopped', stoppedReason: 'no_bridge', refunded: unl0 ? 0 : unsent0 });
+      }
+    }
+
     // البرنامج بيسحب الشغل من هنا (الإرسال الحقيقي بيحصل عنده، السيرفر مش بيحاكي)
     if (cm[2] === '/next' && method === 'POST') {
       if (!['running', 'awaiting_desktop'].includes(row.status)) return json({ done: true, status: row.status });
@@ -2527,11 +2543,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.52';
+const APP_VERSION = '1.0.53';
 const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
-const LATEST_VERSION = 'v1.0.52';
+const LATEST_VERSION = 'v1.0.53';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': سحب بيانات واتساب بيشتغل والجسر شغال (إيقاف مؤقت وقت السحب) + سطر لوج بعدد المحادثات والأرقام والجروبات.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': الحملة بتشغّل جسر واتساب لوحدها، وحالة «مستنية البرنامج» بقت واضحة، وسحب البيانات بيشتغل والجسر شغال.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2541,8 +2557,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.52', apk: 'v1.0.0', portable: '1.0.52' };
+const FALLBACK_VERSION = { setup: '1.0.53', apk: 'v1.0.0', portable: '1.0.53' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.53.exe': 'setup',
   'Amir-Sender-Setup-1.0.52.exe': 'setup',
   'Amir-Sender-Setup-1.0.51.exe': 'setup',
   'Amir-Sender-Setup-1.0.50.exe': 'setup',

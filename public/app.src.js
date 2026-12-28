@@ -799,6 +799,22 @@
     const s = currentScenario();
     const { lo, hi } = intervalValues();
     const texts = [s.text || '', ...(s.spins || [])].filter((t) => String(t).trim());
+    // لو القناة واتساب: لازم جسر الإرسال يشتغل الأول — ولو مش قادرين نرفض البدء
+    if (hasWa) {
+      const desk = window.amirppDesktop;
+      if (!desk || typeof desk.bridgeStart !== 'function') { toast('افتح البرنامج من نسخة الويندوز عشان تشتغل واتساب', 'err'); return; }
+      const senders = (state.data && state.data.senders) || [];
+      const sn = senders.find((x) => x.active) || senders[0];
+      if (!sn) { toast('اربط واتساب الأول من صفحة الأرقام', 'err'); return; }
+      try {
+        const tk = await api('/bridge/token', { method: 'POST', body: { senderId: sn.id } });
+        const out = await desk.bridgeStart({ senderId: sn.id, token: tk.token });
+        if (!out || !out.ok) throw new Error((out && out.error) || 'مش قادر أشغّل جسر واتساب');
+      } catch (e) {
+        toast('اربط واتساب الأول: ' + (e.message || ''), 'err');
+        return;
+      }
+    }
     try {
       const res = await api('/campaigns', {
         method: 'POST',
@@ -837,7 +853,11 @@
     const c = state.campaign;
     if (!c) return;
     const done = c.sent + c.failed;
-    $('monitor-status').textContent = c.status === 'running' ? 'جاري الإرسال…' : c.status === 'done' ? 'خلصت الحملة' : c.status === 'failed' ? 'الحملة وقفت بخطأ' : 'الحملة اتوقفت';
+    $('monitor-status').textContent = c.status === 'running' ? 'جاري الإرسال…'
+      : c.status === 'awaiting_desktop' ? 'مستنية البرنامج يبدأ الإرسال…'
+      : c.status === 'done' ? 'خلصت الحملة'
+      : c.status === 'failed' ? 'الحملة وقفت بخطأ'
+      : c.status === 'stopped' ? 'الحملة اتوقفت' : 'الحملة اتوقفت';
     $('monitor-count').textContent = done + ' / ' + c.total;
     $('monitor-bar').style.width = c.total ? Math.round((done / c.total) * 100) + '%' : '0%';
     $('run-status').textContent = c.status === 'running' ? 'حملة شغالة' : '';
