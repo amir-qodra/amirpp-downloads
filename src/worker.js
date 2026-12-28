@@ -2493,9 +2493,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.24';
-const APP_RELEASED_AT = '2026-12-28T03:36:00Z';
-const LATEST_VERSION = 'v1.0.24';
+const APP_VERSION = '1.0.26';
+const APP_RELEASED_AT = '2026-12-28T03:44:00Z';
+const LATEST_VERSION = 'v1.0.26';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': زر رجوع في البوابة، قراءة صفحاتك باسمها وصورتها، نافذة تحديث عند الفتح.' };
   try {
@@ -2507,8 +2507,10 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: 'v1.0.24', apk: 'v1.0.0', portable: 'v1.0.14' };
+const FALLBACK_VERSION = { setup: 'v1.0.26', apk: 'v1.0.0', portable: 'v1.0.14' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.26.exe': 'setup',
+  'Amir-Sender-Setup-1.0.25.exe': 'setup',
   'Amir-Sender-Setup-1.0.24.exe': 'setup',
   'Amir-Sender-Setup-1.0.23.exe': 'setup',
   'Amir-Sender-Setup-1.0.22.exe': 'setup',
@@ -2563,12 +2565,23 @@ async function handleStableDownload(env, url, request) {
       try { man = await env.DL.get(LATEST_VERSION + '/asar-manifest', 'json'); } catch (e) { man = null; }
     }
     if (!blob) return new Response('asar مش موجود', { status: 404, headers: { 'cache-control': 'no-store' } });
-    return new Response(request.method === 'HEAD' ? null : blob, { status: 200, headers: {
+    const total = blob.byteLength;
+    const range = request.headers.get('range') || '';
+    const m = range.match(/bytes=(\d+)-(\d*)/);
+    const baseHeaders = {
       'content-type': 'application/octet-stream',
-      'content-length': String(blob.byteLength),
       'cache-control': 'no-store',
+      'accept-ranges': 'bytes',
       'x-amirpp-sha256': (man && man.sha256) || '',
-    } });
+    };
+    if (m) {
+      const start = parseInt(m[1], 10);
+      const end = m[2] ? Math.min(parseInt(m[2], 10), total - 1) : total - 1;
+      if (start >= total || start > end) return new Response('range غير صالح', { status: 416, headers: { ...baseHeaders, 'content-range': 'bytes */' + total } });
+      const part = blob.slice(start, end + 1);
+      return new Response(request.method === 'HEAD' ? null : part, { status: 206, headers: { ...baseHeaders, 'content-length': String(part.byteLength), 'content-range': 'bytes ' + start + '-' + end + '/' + total } });
+    }
+    return new Response(request.method === 'HEAD' ? null : blob, { status: 200, headers: { ...baseHeaders, 'content-length': String(total) } });
   }
   // blockmap للتحديث التفاضلي: electron-updater بيطلبه جنب الملف
   if (fileName.endsWith('.blockmap')) {
@@ -2794,8 +2807,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80444847,
-        sizeMB: Math.round(80444847 / 1048576),
+        size: 80445070,
+        sizeMB: Math.round(80445070 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2825,12 +2838,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: iLfjE/eeqD6YtSlKJwRfJgf3jliSPAwuOJiZImnBBBnIn7ixnLl9WpkrWpj+egtrX5p3iH4Pbe8rL7lgQw+aYw==',
-        '    size: 80444847',
-        '    blockMapSize: 85652',
+        '    sha512: smjCYBbu5/TNn5nxfSkiAX+k3dbsW9PATQZEyxp3lSm39VZuPIdCm3g4XyHRuX6G5aErIYBaHOPfZRz2rMWAOg==',
+        '    size: 80445070',
+        '    blockMapSize: 85617',
         'path: ' + fname,
-        'sha512: iLfjE/eeqD6YtSlKJwRfJgf3jliSPAwuOJiZImnBBBnIn7ixnLl9WpkrWpj+egtrX5p3iH4Pbe8rL7lgQw+aYw==',
-        "releaseDate: '2026-12-28T03:36:00.000Z'",
+        'sha512: smjCYBbu5/TNn5nxfSkiAX+k3dbsW9PATQZEyxp3lSm39VZuPIdCm3g4XyHRuX6G5aErIYBaHOPfZRz2rMWAOg==',
+        "releaseDate: '2026-12-28T03:44:00.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
