@@ -1018,3 +1018,55 @@ body[data-tier="free"]::after{box-shadow:none}
 .plan-chip .pc-ico{width:22px;height:22px}
 .plan-chip .pc-ico svg{width:22px;height:22px}
 @media(max-width:620px){.plan-chip .pc-ico,.plan-chip .pc-ico svg{width:18px;height:18px}}
+
+/* سلم ألوان المستويات: بلاتينيوم → ذهبي → فضي → برونزي → فاتح */
+.plan-chip.owner{background:linear-gradient(180deg,#f4f8fc,#d5dee8);border-color:#a9b8c7;color:#2b3a48;box-shadow:0 4px 14px rgba(120,140,160,.28)}
+.plan-chip.vipplus{background:linear-gradient(180deg,#fdf3c9,#ecc84b);border-color:#d2a921;color:#4a3304;box-shadow:0 4px 14px rgba(210,169,33,.35)}
+.plan-chip.vip{background:linear-gradient(180deg,#f7fafc,#ccd5df);border-color:#9fabb8;color:#33414f;box-shadow:0 4px 14px rgba(140,155,170,.28)}
+.plan-chip.premium{background:linear-gradient(180deg,#f7e3cf,#d99a63);border-color:#b87333;color:#5a3113;box-shadow:0 4px 14px rgba(184,115,51,.30)}
+.plan-chip.eco{background:linear-gradient(180deg,#f0faf5,#d7f0e3);border-color:#9ed9b8;color:#0b5c37}
+.plan-chip.owner .pc-ico{color:#7f93a6}
+.plan-chip.vipplus .pc-ico{color:#a97b12}
+.plan-chip.vip .pc-ico{color:#7b8896}
+.plan-chip.premium .pc-ico{color:#8a4a17}
+.plan-chip.eco .pc-ico{color:#0b7a4b}
+
+body[data-tier="owner"]::after{box-shadow:inset 0 0 0 3px #b9c7d6, inset 0 0 30px rgba(185,199,214,.35)}
+body[data-tier="vipplus"]::after{box-shadow:inset 0 0 0 3px #e2bd3f, inset 0 0 28px rgba(226,189,63,.32)}
+body[data-tier="vip"]::after{box-shadow:inset 0 0 0 2.5px #b7c2ce, inset 0 0 24px rgba(183,194,206,.30)}
+body[data-tier="premium"]::after{box-shadow:inset 0 0 0 2.5px #c98a4b, inset 0 0 22px rgba(201,138,75,.26)}
+body[data-tier="eco"]::after{box-shadow:inset 0 0 0 2.5px #9ed9b8, inset 0 0 20px rgba(158,217,184,.24)}
+
+/* زخرفة الفريم حسب الفئة: بلاتينيوم أغلى زخرفة → ذهبي → فضي → برونزي، والمجاني/الفاتح بدون زخرفة */
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:8999}
+body[data-tier="owner"]::before{
+  box-shadow:inset 0 0 0 4px #cdd8e3, inset 0 0 0 7px rgba(255,255,255,.75), inset 0 0 0 8px #b9c7d6, inset 0 0 34px rgba(185,199,214,.45);
+  background:
+    radial-gradient(circle at 0 0, rgba(205,216,227,.95) 0 22px, transparent 23px),
+    radial-gradient(circle at 100% 0, rgba(205,216,227,.95) 0 22px, transparent 23px),
+    radial-gradient(circle at 0 100%, rgba(205,216,227,.95) 0 22px, transparent 23px),
+    radial-gradient(circle at 100% 100%, rgba(205,216,227,.95) 0 22px, transparent 23px);
+  background-repeat:no-repeat;
+}
+body[data-tier="vipplus"]::before{
+  box-shadow:inset 0 0 0 3px #e2bd3f, inset 0 0 0 6px rgba(255,255,255,.55), inset 0 0 28px rgba(226,189,63,.40);
+  background:
+    radial-gradient(circle at 0 0, rgba(236,200,75,.85) 0 16px, transparent 17px),
+    radial-gradient(circle at 100% 0, rgba(236,200,75,.85) 0 16px, transparent 17px),
+    radial-gradient(circle at 0 100%, rgba(236,200,75,.85) 0 16px, transparent 17px),
+    radial-gradient(circle at 100% 100%, rgba(236,200,75,.85) 0 16px, transparent 17px);
+  background-repeat:no-repeat;
+}
+body[data-tier="vip"]::before{
+  box-shadow:inset 0 0 0 2.5px #b7c2ce, inset 0 0 0 4.5px rgba(255,255,255,.6), inset 0 0 22px rgba(183,194,206,.34);
+  background:
+    radial-gradient(circle at 0 0, rgba(183,194,206,.75) 0 10px, transparent 11px),
+    radial-gradient(circle at 100% 100%, rgba(183,194,206,.75) 0 10px, transparent 11px);
+  background-repeat:no-repeat;
+}
+body[data-tier="premium"]::before{
+  box-shadow:inset 0 0 0 2px #c98a4b, inset 0 0 20px rgba(201,138,75,.28);
+  background:radial-gradient(circle at 100% 0, rgba(201,138,75,.7) 0 7px, transparent 8px);
+  background-repeat:no-repeat;
+}
+body[data-tier="eco"]::before,body[data-tier="free"]::before{box-shadow:none;background:none}
