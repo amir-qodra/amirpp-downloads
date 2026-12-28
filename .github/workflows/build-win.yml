@@ -23,4 +23,5 @@ jobs:
           name: AmirSender-win
           path: |
             desktop/dist/*.exe
+            desktop/dist/*.zip
             desktop/dist/*.yml
