@@ -60,27 +60,43 @@ const PAGES_SCRIPT = {
     try {
       const login = document.querySelector('input[name="pass"], input#email');
       if (login) return { ok: false, reason: 'not_connected', error: 'مفيش جلسة مسجلة' };
+      const pick = (href) => {
+        const h = href || '';
+        return (h.match(/\\/pages\\/[^/]+\\/(\\d+)/) || [])[1]
+          || (h.match(/profile\\.php\\?id=(\\d+)/) || [])[1]
+          || (h.match(/asset_id=(\\d+)/) || [])[1]
+          || (h.match(/\\/(\\d{10,20})/) || [])[1] || '';
+      };
       const out = [];
       const seen = {};
-      const nodes = [...document.querySelectorAll('a[href*="/pages/"], a[href*="profile.php?id="], a[href*="/v2.0/"]')];
-      for (const a of nodes) {
+      const push = (id, name, picture) => {
+        const n = (name || '').trim().slice(0, 80);
+        if (!n || n.length < 2) return;
+        const key = id || n;
+        if (seen[key]) return;
+        seen[key] = 1;
+        out.push({ id: id || '', name: n, picture: picture || '' });
+      };
+      for (const a of [...document.querySelectorAll('a[href]')]) {
         const href = a.getAttribute('href') || '';
-        const id = (href.match(/\\/pages\\/[^/]+\\/(\\d+)/) || [])[1]
-          || (href.match(/profile\\.php\\?id=(\\d+)/) || [])[1]
-          || (href.match(/\\/(\\d{10,20})/) || [])[1] || '';
-        const name = (a.textContent || '').trim().slice(0, 80);
-        if (!id || !name || name.length < 2) continue;
-        if (seen[id]) continue;
-        seen[id] = 1;
-        const holder = a.closest('div[role="listitem"], div[role="row"], li, div') || a;
+        if (!/pages|profile\\.php|asset_id/.test(href)) continue;
+        const id = pick(href);
+        const holder = a.closest('div[role="listitem"], div[role="row"], li, tr, div') || a;
         const img = a.querySelector('img') || holder.querySelector('img');
-        out.push({ id: id, name: name, picture: (img && (img.src || '')) || '' });
+        const name = (a.textContent || '').trim() || (a.getAttribute('aria-label') || '') || (img && img.getAttribute('alt')) || '';
+        push(id, name, (img && img.src) || '');
         if (out.length >= 40) break;
       }
       if (!out.length) {
+        const html = document.documentElement ? document.documentElement.innerHTML : '';
+        const re = /asset_id=(\\d{8,20})/g;
+        let m;
+        while ((m = re.exec(html)) && out.length < 40) push(m[1], 'صفحة ' + m[1], '');
+      }
+      if (!out.length) {
         const body = (document.body && document.body.innerText || '').toLowerCase();
-        const perm = /permission|صلاحي|access|مش مسموح|not available|مفيش وصول/.test(body);
-        return { ok: false, reason: perm ? 'permissions' : 'read_failed', error: perm ? 'صلاحيات ناقصة' : 'مفيش صفوف صفحات في الصفحة', url: location.href };
+        const perm = /permission|صلاحي|not available|مش مسموح|access denied|مفيش وصول/.test(body);
+        return { ok: false, reason: perm ? 'permissions' : 'read_failed', error: perm ? 'صلاحيات ناقصة' : 'مفيش صفحات في الصفحة', url: location.href };
       }
       return { ok: true, pages: out, url: location.href };
     } catch (e) { return { ok: false, reason: 'read_failed', error: String((e && e.message) || e) }; }

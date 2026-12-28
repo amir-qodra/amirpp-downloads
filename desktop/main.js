@@ -22,6 +22,27 @@ function deviceId() {
 }
 
 const APP_URL = 'https://messenger-campaigns.ameer-71694.workers.dev';
+
+// واتساب/فيسبوك بيرفضوا UA بتاع Electron — بنبعت UA بتاع كروم حديث على ويندوز
+const MODERN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+try { app.userAgentFallback = MODERN_UA; } catch (e) { /* ignore */ }
+function uaFor(partition) {
+  try { session.fromPartition(partition).setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+  return MODERN_UA;
+}
+// واتساب بيرفض النسخ القديمة: لو ظهرت رسالة التحديث، نعيد التحميل مرة واحدة
+const UA_REJECT_JS = `(() => { const t = (document.body && document.body.innerText || '').toLowerCase(); return /works with google chrome|update google chrome|update your browser|متصفحك غير مدعوم/.test(t); })()`;
+async function reloadIfRejected(wc, tries) {
+  try {
+    const bad = await wc.executeJavaScript(UA_REJECT_JS, true);
+    if (bad) {
+      deskLog('whatsapp', 'main', 'ua-reject', 'الصفحة رفضت المتصفح — UA: ' + (wc.getUserAgent() || '').slice(0, 90));
+      if (tries > 0) { await chan.sleep(1200); wc.reload(); }
+      return true;
+    }
+  } catch (e) { /* ignore */ }
+  return false;
+}
 const PROTOCOL = 'amirpp';
 
 // تسجيل بروتوكول amirpp:// عشان زرار «فتح البرنامج» في الموقع يفتح النسخة المثبتة
@@ -650,14 +671,17 @@ function getChanWin(ch, senderId, show) {
     if (show && !w.isVisible()) w.show();
     return w;
   }
+  const part2 = 'persist:' + ch + '-' + (senderId || 'main');
+  uaFor(part2);
   w = new BrowserWindow({
     width: 540,
     height: 840,
     title: (CH_TITLE[ch] || ch) + ' — Amir++ Sender',
     autoHideMenuBar: true,
     show: show !== false,
-    webPreferences: { partition: 'persist:' + ch + '-' + (senderId || 'main'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { partition: part2, contextIsolation: true, nodeIntegration: false },
   });
+  try { w.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
   w.on('closed', () => chanWins.delete(key));
   chanWins.set(key, w);
   return w;
@@ -750,12 +774,19 @@ function gwAttach(ch) {
     try { gatewayWin.removeBrowserView(gatewayView); gatewayView.webContents.destroy(); } catch (e) { /* ignore */ }
     gatewayView = null;
   }
-  gatewayView = new BrowserView({ webPreferences: { partition: 'persist:' + c + '-main', contextIsolation: true, nodeIntegration: false } });
+  const part = 'persist:' + c + '-main';
+  const ua = uaFor(part);
+  gatewayView = new BrowserView({ webPreferences: { partition: part, contextIsolation: true, nodeIntegration: false } });
   gatewayWin.addBrowserView(gatewayView);
   const size = gatewayWin.getContentSize();
   gatewayView.setBounds({ x: 0, y: 64, width: size[0], height: Math.max(120, size[1] - 64) });
   gatewayView.setAutoResize({ width: true, height: true });
+  try { gatewayView.webContents.setUserAgent(ua); } catch (e) { /* ignore */ }
   gatewayView.webContents.loadURL(GW_URL[c]).catch(() => {});
+  gatewayView.webContents.once('did-finish-load', () => {
+    deskLog(c, 'main', 'ua', 'UA المرسل: ' + ua.slice(0, 100));
+    reloadIfRejected(gatewayView.webContents, 1).then((bad) => { if (!bad) deskLog(c, 'main', 'ua-ok', 'الصفحة قبلت المتصفح'); });
+  });
   deskLog(c, 'main', 'connect', 'بوابة الربط: فتحنا ' + GW_URL[c]);
 }
 
@@ -824,30 +855,50 @@ ipcMain.handle('gateway:status', async (_e, payload) => {
 
 ipcMain.handle('pages:scan', async (_e, payload) => {
   const ch = String((payload && payload.channel) || 'facebook');
-  const url = chan.PAGES_URL[ch];
   const script = chan.PAGES_SCRIPT[ch];
-  if (!url || !script) return { ok: false, reason: 'read_failed', error: 'قناة مش مدعومة' };
-  let w = null;
-  let own = false;
+  if (!script) return { ok: false, reason: 'read_failed', error: 'قناة مش مدعومة' };
+  // نافذة مخفية بجلسة القناة نفسها — مش بنلمس نافذة البوابة اللي المستخدم شغال فيها
+  let win = null;
+  const urls = [
+    (chan.PAGES_URL[ch] || 'https://business.facebook.com/latest/settings/pages'),
+    'https://www.facebook.com/pages/?category=your_pages',
+    'https://business.facebook.com/settings/pages',
+  ];
+  let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
   try {
-    if (gatewayView && !gatewayView.webContents.isDestroyed()) {
-      w = gatewayView.webContents;
-    } else {
-      const win = new BrowserWindow({ width: 900, height: 700, show: false, webPreferences: { partition: 'persist:' + ch + '-main', contextIsolation: true, nodeIntegration: false } });
-      w = win.webContents;
-      own = true;
+    uaFor('persist:' + ch + '-main');
+    win = new BrowserWindow({ width: 1000, height: 760, show: false, webPreferences: { partition: 'persist:' + ch + '-main', contextIsolation: true, nodeIntegration: false } });
+    try { win.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+    for (const u of urls) {
+      try {
+        await Promise.race([
+          win.webContents.loadURL(u).catch(() => null),
+          chan.sleep(15000),
+        ]);
+        await chan.sleep(6000);
+        const res = await Promise.race([
+          win.webContents.executeJavaScript(script, true),
+          chan.sleep(10000).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
+        ]);
+        const r = res || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
+        if (r.ok && r.pages && r.pages.length) {
+          deskLog(ch, 'main', 'pages', 'لقينا ' + r.pages.length + ' صفحة من ' + u);
+          return r;
+        }
+        last = r;
+        deskLog(ch, 'main', 'pages-fail', 'محاولة ' + u + ' → ' + (r.reason || '؟') + ': ' + String(r.error || '').slice(0, 120));
+      } catch (e) {
+        last = { ok: false, reason: 'read_failed', error: String((e && e.message) || e).slice(0, 160) };
+        deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + u + ': ' + last.error);
+      }
     }
-    await w.loadURL(url).catch(() => {});
-    await chan.sleep(6500);
-    const res = (await w.executeJavaScript(script, true)) || {};
-    deskLog(ch, 'main', res.ok ? 'pages' : 'pages-fail', (res.ok ? (res.pages || []).length + ' صفحة' : (res.reason || 'فشل') + ': ' + (res.error || '')));
-    if (own) { try { w.close(); } catch (e) { /* ignore */ } }
-    return res;
+    return last;
   } catch (e) {
     const msg = String((e && e.message) || e).slice(0, 200);
     deskLog(ch, 'main', 'pages-fail', 'قراءة الصفحات فشلت: ' + msg);
-    if (own) { try { w.close(); } catch (e2) { /* ignore */ } }
     return { ok: false, reason: 'read_failed', error: msg };
+  } finally {
+    try { if (win && !win.isDestroyed()) win.close(); } catch (e) { /* ignore */ }
   }
 });
 

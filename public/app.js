@@ -3367,6 +3367,15 @@
 
   let ppChannel = 'facebook';
 
+  function withTimeout(pr, ms, onTimeout) {
+    return new Promise((resolve) => {
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; resolve(onTimeout); } }, ms);
+      Promise.resolve(pr).then((v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } })
+        .catch(() => { if (!done) { done = true; clearTimeout(t); resolve(onTimeout); } });
+    });
+  }
+
   async function openPagePicker() {
     const m = $('modal-page-pick');
     const box = $('pp-list');
@@ -3376,92 +3385,104 @@
     m.onclick = (ev) => { if (ev.target === m) m.classList.add('hidden'); };
     box.innerHTML = '<div class="tiny muted">بجيب صفحاتك…</div>';
     m.classList.remove('hidden');
-    // جوه البرنامج: بنقرا حالة الجلسة الحقيقية الأول، عشان نفرق بين «مش متصل» و«متصل بس مفيش صفحات»
-    const desk = (window.amirppDesktop && typeof window.amirppDesktop.channelStatus === 'function') ? window.amirppDesktop : null;
+
+    const desk = (window.amirppDesktop && (typeof window.amirppDesktop.pagesScan === 'function' || typeof window.amirppDesktop.channelStatus === 'function')) ? window.amirppDesktop : null;
     let status = 'web';
     let livePages = [];
     let probeErr = '';
+    const T = 25000;
+
     if (desk) {
-      try {
-        if (typeof desk.pagesScan === 'function') {
-          const sc = await desk.pagesScan({ channel: 'facebook' });
-          if (sc && sc.ok) { status = 'connected'; livePages = (sc.pages || []).map((x) => (typeof x === 'string' ? { name: x } : x)); }
-          else { status = (sc && sc.reason) || 'error'; probeErr = (sc && sc.error) || ''; }
+      box.innerHTML = '<div class="tiny muted">بقرا صفحاتك من جلسة فيسبوك… (لو الحساب مش داخل، هقولك)</div>';
+      let sc = null;
+      if (typeof desk.pagesScan === 'function') {
+        sc = await withTimeout(desk.pagesScan({ channel: 'facebook' }), T, { ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' });
+        if (sc && sc.ok) {
+          status = 'connected';
+          livePages = (sc.pages || []).map((x) => (typeof x === 'string' ? { name: x } : x));
         } else {
-          const st = await desk.channelStatus({ channel: 'facebook', senderId: 'main', reload: false });
-          if (st && st.ok === false) { probeErr = st.error || ''; status = 'error'; }
-          else if (st && st.status) { status = st.status; livePages = st.pages || []; }
-          else status = 'error';
+          status = (sc && sc.reason) || 'read_failed';
+          probeErr = (sc && sc.error) || '';
         }
-      } catch (e) { status = 'error'; probeErr = String((e && e.message) || e); }
-      if (probeErr && desk.deskLog) { try { await desk.deskLog({ channel: 'facebook', action: 'pages-fail', detail: probeErr.slice(0, 200) }); } catch (e) { /* ignore */ } }
+      } else {
+        const st = await withTimeout(desk.channelStatus({ channel: 'facebook', senderId: 'main', reload: false }), T, { ok: false, status: 'error', error: 'القراءة خدت وقت طويل' });
+        if (st && st.ok === false) { probeErr = st.error || ''; status = st.status === 'off' ? 'off' : 'read_failed'; }
+        else if (st && st.status) { status = st.status; livePages = st.pages || []; }
+        else status = 'read_failed';
+      }
+      if (probeErr && desk.deskLog) { try { await withTimeout(desk.deskLog({ channel: 'facebook', action: 'pages-fail', detail: String(probeErr).slice(0, 200) }), 5000, null); } catch (e) { /* ignore */ } }
     }
-    if (status === 'off' || status === 'needs_qr' || status === 'error') {
-      const reasonTxt = status === 'permissions'
-        ? 'الجلسة متصلة بس مفيش صلاحية قراءة الصفحات — افتح أدوات الأعمال (Business Suite) في البوابة واقبل الصلاحيات.'
-        : status === 'read_failed'
-          ? 'الجلسة متصلة بس قراءة الصفحات فشلت.'
-          : 'جلسة فيسبوك مش متصلة — اضغط «ربط» واعمل دخول الأول.';
-      box.innerHTML = '<div class="tiny" style="color:#b91c1c;font-weight:800">' + reasonTxt +
-        (probeErr ? ' <span class="muted">(' + String(probeErr).replace(/[<>&]/g, '') + ')</span>' : '') + '</div>';
-      const rb = document.createElement('button');
-      rb.className = 'btn primary lg';
-      rb.textContent = 'ربط فيسبوك دلوقتي';
-      rb.onclick = () => { const mm = $('modal-page-pick'); if (mm) mm.classList.add('hidden'); openConnect('facebook'); };
-      box.appendChild(rb);
-      return;
-    }
+
     if (livePages.length) {
       try {
         const mapped = livePages.map((x, i) => {
           const o = (typeof x === 'string') ? { name: x } : x;
           return { id: String(o.id || ('desk-' + i + '-' + String(o.name || '').replace(/\s+/g, '-').slice(0, 20))).slice(0, 40), name: String(o.name || '').slice(0, 80), picture: String(o.picture || ''), ig: o.ig || null };
         });
-        await api('/connect/pages', { method: 'POST', body: { channel: 'facebook', pages: mapped } });
-      } catch (e) { if (desk && desk.deskLog) { try { await desk.deskLog({ channel: 'facebook', action: 'pages-fail', detail: 'POST pages: ' + String((e && e.message) || e).slice(0, 160) }); } catch (e2) { /* ignore */ } } }
-    }
-    let data = null;
-    try { data = await api('/connect/pages'); } catch (e) { data = null; }
-    const pages = (livePages.length ? livePages.map((n) => ({ name: n })) : ((data && data.pages) || []));
-    const cur = (data && data.account && data.account.page_id) || '';
-    if (!pages.length) {
-      box.innerHTML = (status === 'connected' ? '<div class="tiny muted">الجلسة متصلة ✅ بس مفيش صفحات ظهرت في الحساب ده. اتأكد إنك مدير صفحة على فيسبوك، أو اكتب اسم الصفحة تحت.</div>' : '<div class="tiny muted">مفيش صفحات متاحة. اكتب اسم الصفحة تحت أو اضغط «ربط» تاني.</div>');
-      const inp = document.createElement('input');
-      inp.id = 'pp-manual';
-      inp.placeholder = 'اسم الصفحة أو ID';
-      inp.className = 'input';
-      box.appendChild(inp);
-      const b = document.createElement('button');
-      b.className = 'btn primary lg';
-      b.textContent = 'اربط الصفحة';
-      b.onclick = async () => {
-        const v = (inp.value || '').trim();
-        if (!v) return;
-        try { await api('/connect/pick-page', { method: 'POST', body: { pageId: v, pageName: v } }); m.classList.add('hidden'); renderAccounts(); toast('اتربطت الصفحة ✅', 'ok'); }
-        catch (e) { toast(e.message || 'مش قادر أربط', 'err'); }
-      };
-      box.appendChild(b);
+        await withTimeout(api('/connect/pages', { method: 'POST', body: { channel: 'facebook', pages: mapped } }), 12000, null);
+      } catch (e) { /* ignore */ }
+      box.innerHTML = '';
+      const list = livePages.map((x) => (typeof x === 'string' ? { name: x } : x));
+      list.forEach((pg) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pp-item';
+        b.innerHTML = (pg.picture ? '<img src="' + String(pg.picture).replace(/"/g, '') + '" alt="">' : '<span class="pp-ph">f</span>') +
+          '<span><b>' + String(pg.name || '') + '</b><small>' + String(pg.id || '') + '</small></span>';
+        b.addEventListener('click', async () => {
+          try {
+            await api('/connect/pick-page', { method: 'POST', body: { pageId: pg.id, pageName: pg.name } });
+            m.classList.add('hidden');
+            renderAccounts();
+            toast('اتربطت صفحة ' + pg.name + ' ✅', 'ok');
+          } catch (e) { toast(e.message || 'مش قادر أختار', 'err'); }
+        });
+        box.appendChild(b);
+      });
       return;
     }
-    box.innerHTML = '';
-    pages.forEach((pg) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'pp-item' + (String(pg.id) === String(cur) ? ' on' : '');
-      b.innerHTML = (pg.picture ? '<img src="' + pg.picture + '" alt="">' : '<span class="pp-ph">f</span>') +
-        '<span><b>' + String(pg.name || '') + '</b><small>' + String(pg.id || '') + '</small></span>';
-      b.addEventListener('click', async () => {
-        try {
-          await api('/connect/pick-page', { method: 'POST', body: { pageId: pg.id } });
-          m.classList.add('hidden');
-          renderAccounts();
-          toast('اتربطت صفحة ' + pg.name + ' ✅', 'ok');
-        } catch (e) { toast(e.message || 'مش قادر أختار', 'err'); }
-      });
-      box.appendChild(b);
-    });
-    const c = $('pp-cancel');
-    if (c) c.onclick = () => m.classList.add('hidden');
+
+    // مفيش قائمة: نقول السبب الحقيقي + إدخال يدوي دايمًا
+    const reasonTxt = status === 'off'
+      ? 'جلسة فيسبوك مش متصلة — اضغط «ربط» واعمل دخول الأول.'
+      : status === 'needs_qr'
+        ? 'محتاج تسكان كود واتساب الأول.'
+        : status === 'permissions'
+          ? 'الجلسة متصلة بس مفيش صلاحية قراءة الصفحات — افتح أدوات الأعمال في البوابة واقبل الصلاحيات.'
+          : status === 'timeout'
+            ? 'قراءة الصفحات خدت وقت طويل ومكملتش.'
+            : status === 'connected'
+              ? 'الجلسة متصلة ✅ بس مفيش صفحات ظهرت للحساب ده.'
+              : 'قراءة الصفحات فشلت.';
+    box.innerHTML = '<div class="tiny" style="color:#b91c1c;font-weight:800">' + reasonTxt +
+      (probeErr ? ' <span class="muted">(' + String(probeErr).replace(/[<>&]/g, '').slice(0, 120) + ')</span>' : '') + '</div>';
+    const inp = document.createElement('input');
+    inp.id = 'pp-manual';
+    inp.placeholder = 'اسم الصفحة أو ID';
+    inp.className = 'input';
+    box.appendChild(inp);
+    const b = document.createElement('button');
+    b.className = 'btn primary lg';
+    b.textContent = 'اربط الصفحة';
+    b.onclick = async () => {
+      const v = (inp.value || '').trim();
+      if (!v) return;
+      try { await api('/connect/pick-page', { method: 'POST', body: { pageId: v, pageName: v } }); m.classList.add('hidden'); renderAccounts(); toast('اتربطت الصفحة ✅', 'ok'); }
+      catch (e) { toast(e.message || 'مش قادر أربط', 'err'); }
+    };
+    box.appendChild(b);
+    const retry = document.createElement('button');
+    retry.className = 'btn ghost lg';
+    retry.textContent = 'جرّب تقرا الصفحات تاني';
+    retry.onclick = () => openPagePicker();
+    box.appendChild(retry);
+    if (desk) {
+      const go = document.createElement('button');
+      go.className = 'btn ghost lg';
+      go.textContent = 'افتح البوابة';
+      go.onclick = () => { const mm = $('modal-page-pick'); if (mm) mm.classList.add('hidden'); openConnect('facebook'); };
+      box.appendChild(go);
+    }
   }
 
   async function openConnect(ch) {
