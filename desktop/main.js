@@ -3,7 +3,7 @@
 // وبيبعت إشعارات ويندوز لو الحملة خلصت/وقفت/النت قطع/الرصيد خلص.
 // الإرسال نفسه بيتنفذ على السيرفر (CampaignRunner) — التطبيق ده واجهة + مراقب + تحكم.
 
-const { app, BrowserWindow, Tray, Menu, Notification, nativeImage, shell, net, session, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, nativeImage, shell, net, session, ipcMain, dialog, BrowserView } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -718,6 +718,75 @@ async function sendOne(ch, senderId, to, text) {
   await chan.sleep(4500);
   return typeAndSend(w, ch, text);
 }
+
+// بوابة الربط المدمجة: نافذة صغيرة فيها تابات للتلات قنوات، والجلسة بتتحفظ لكل قناة
+const GW_URL = {
+  facebook: chan.LOGIN_URL.facebook,
+  instagram: chan.LOGIN_URL.instagram,
+  whatsapp: chan.LOGIN_URL.whatsapp,
+};
+let gatewayWin = null;
+let gatewayView = null;
+let gatewayCh = 'facebook';
+
+function gwAttach(ch) {
+  if (!gatewayWin || gatewayWin.isDestroyed()) return;
+  const c = GW_URL[ch] ? ch : 'facebook';
+  gatewayCh = c;
+  if (gatewayView) {
+    try { gatewayWin.removeBrowserView(gatewayView); gatewayView.webContents.destroy(); } catch (e) { /* ignore */ }
+    gatewayView = null;
+  }
+  gatewayView = new BrowserView({ webPreferences: { partition: 'persist:' + c + '-main', contextIsolation: true, nodeIntegration: false } });
+  gatewayWin.addBrowserView(gatewayView);
+  const size = gatewayWin.getContentSize();
+  gatewayView.setBounds({ x: 0, y: 64, width: size[0], height: Math.max(120, size[1] - 64) });
+  gatewayView.setAutoResize({ width: true, height: true });
+  gatewayView.webContents.loadURL(GW_URL[c]).catch(() => {});
+  deskLog(c, 'main', 'connect', 'بوابة الربط: فتحنا ' + GW_URL[c]);
+}
+
+function openGateway(ch) {
+  if (!gatewayWin || gatewayWin.isDestroyed()) {
+    gatewayWin = new BrowserWindow({
+      width: 620,
+      height: 840,
+      title: 'بوابة الربط — Amir++ Sender',
+      autoHideMenuBar: true,
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    });
+    gatewayWin.loadFile(path.join(__dirname, 'gateway.html'));
+    gatewayWin.on('closed', () => { gatewayWin = null; gatewayView = null; });
+    gatewayWin.webContents.on('did-finish-load', () => gwAttach(ch || gatewayCh));
+  } else {
+    gatewayWin.show();
+    gwAttach(ch || gatewayCh);
+  }
+}
+
+ipcMain.handle('gateway:open', async (_e, payload) => {
+  openGateway(String((payload && payload.channel) || 'facebook'));
+  return { ok: true, channel: gatewayCh };
+});
+
+ipcMain.handle('gateway:tab', async (_e, payload) => {
+  gwAttach(String((payload && payload.channel) || 'facebook'));
+  return { ok: true, channel: gatewayCh };
+});
+
+ipcMain.handle('gateway:status', async (_e, payload) => {
+  const ch = String((payload && payload.channel) || gatewayCh);
+  if (!gatewayView) return { status: 'off' };
+  try {
+    const res = (await gatewayView.webContents.executeJavaScript(chan.PROBE[ch], true)) || {};
+    let status = 'off';
+    if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
+    else status = res.loggedIn ? 'connected' : 'off';
+    return { status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [] };
+  } catch (e) {
+    return { status: 'off' };
+  }
+});
 
 ipcMain.handle('channel:connect', async (_e, payload) => {
   const ch = String((payload && payload.channel) || '');
