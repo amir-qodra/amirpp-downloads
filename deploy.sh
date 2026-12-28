@@ -19,4 +19,10 @@ for pg in pages:
     io.open(pg,'w',encoding='utf-8').write(s)
 print('versions:', h)
 PY
+# تصغير الواجهة قبل النشر (من غير source maps ومن غير تعليقات داخلية)
+for f in app src/app; do :; done
+if [ -f public/app.src.js ]; then
+  node_modules/.bin/esbuild public/app.src.js --minify-whitespace --minify-syntax --legal-comments=none --outfile=public/app.js --log-level=error
+  echo "app.js: $(wc -c < public/app.js) bytes (minified from $(wc -c < public/app.src.js))"
+fi
 CLOUDFLARE_API_TOKEN=$(cat .cftoken) npx wrangler deploy
