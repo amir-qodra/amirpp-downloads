@@ -25,7 +25,7 @@ curl -sL -H "Authorization: Bearer $TOKEN" \
 cd "$OUT" && unzip -o -q art.zip && ls -la
 
 EXE=$(find "$OUT" -maxdepth 2 -iname "*Setup*.exe" | head -1)
-ZIP=$(find "$OUT" -maxdepth 2 -iname "*Portable*.zip" -o -maxdepth 2 -iname "*portable*.zip" | head -1)
+ZIP=$(find "$OUT" -maxdepth 1 -iname "*.zip" ! -name "art.zip" | head -1)
 echo "exe=$EXE zip=$ZIP"
 
 upload() { # $1=file $2=slug $3=name
