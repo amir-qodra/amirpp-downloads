@@ -165,6 +165,7 @@ async function poll() {
   const campaigns = (list.data && list.data.campaigns) || [];
   const running = campaigns.find((c) => c.status === 'running');
   currentCampaign = running || campaigns[0] || null;
+  if (running && !campLoopOn) campaignLoop(running.id);
 
   if (user.remaining <= 0) notify('الرصيد خلص', 'مفيش رسايل متبقية. اشتر باقة من صفحة الشراء.');
 
@@ -189,6 +190,35 @@ async function poll() {
   } else {
     setTray('جاهز — مفيش حملات');
   }
+}
+
+// سحب الحملة من السيرفر وإرسالها فعليًا من هنا (السيرفر مش بيحاكي)
+let campLoopOn = false;
+async function campaignLoop(id) {
+  if (campLoopOn) return { ok: false, error: 'اللوب شغال بالفعل' };
+  campLoopOn = true;
+  try {
+    for (;;) {
+      const nx = await apiPost('/api/campaigns/' + id + '/next', {});
+      if (!nx || nx.status === 0) { deskLog('campaign', 'main', 'fail', 'مش قادر أجيب الحملة'); break; }
+      const d = nx.data || {};
+      if (d.done) { deskLog('campaign', 'main', 'done', 'الحملة خلصت'); break; }
+      const it = d.item || {};
+      const ch = String(it.channel || 'facebook');
+      const st = chanStore.get(chanKey(ch, 'main'));
+      if (st && st.stopped) { deskLog('campaign', 'main', 'stop', 'الجلسة موقوفة — ' + (st.stopReason || '')); break; }
+      const r = await sendOne(ch, 'main', String(it.handle || ''), String(it.text || ''));
+      await apiPost('/api/campaigns/' + id + '/progress', { index: d.index, ok: !!(r && r.ok), error: (r && r.error) || '' });
+      deskLog(ch, 'main', r && r.ok ? 'sent' : 'fail', (r && r.ok ? 'تم' : 'فشل') + ' — ' + (it.handle || '') + (r && r.error ? ' (' + r.error + ')' : ''));
+      const wait = chan.nextDelayMs({ minSec: 45, maxSec: 180 });
+      await chan.sleep(wait);
+    }
+  } catch (e) {
+    deskLog('campaign', 'main', 'fail', String((e && e.message) || e));
+  } finally {
+    campLoopOn = false;
+  }
+  return { ok: true };
 }
 
 function setTray(text) {
@@ -752,6 +782,13 @@ ipcMain.handle('channel:send', async (_e, payload) => {
   } finally {
     chanSending = false;
   }
+});
+
+ipcMain.handle('campaign:kick', async (_e, payload) => {
+  const id = String((payload && payload.id) || '');
+  if (!id) return { ok: false, error: 'مفيش حملة' };
+  campaignLoop(id);
+  return { ok: true };
 });
 
 ipcMain.handle('channel:stop', () => {
