@@ -984,3 +984,19 @@ body.sb-collapsed{padding-right:64px}
 .plan-chip.eco{background:linear-gradient(180deg,#eafaf1,#d3f3e2);border-color:#8fd9b0;color:#0b5c37}
 .plan-chip.free{background:#f8fafc;color:#64748b;border-color:#e6ebf5}
 .plan-chip.owner .pc-ico,.plan-chip.vipplus .pc-ico,.plan-chip.vip .pc-ico{color:#a97b12}
+
+/* مجموعة وسط الشريط: زرار التحديث + شارة الاشتراك — ملزوقين في فليكس فمستحيل يتراكبوا */
+.tb-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;max-width:calc(100% - 220px);white-space:nowrap}
+.tb-center .plan-chip{position:static;left:auto;top:auto;transform:none;margin:0}
+.tb-center .upd-check{flex:0 0 auto}
+@media(max-width:900px){.tb-center{position:static;left:auto;top:auto;transform:none;margin:0 auto;gap:8px;max-width:100%}}
+@media(max-width:620px){.tb-center .upd-check span{display:none}}
+
+/* فريم الشاشة حسب مستوى الاشتراك */
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9000;border-radius:2px;transition:box-shadow .25s ease}
+body[data-tier="owner"]::after{box-shadow:inset 0 0 0 3px #e0b64a, inset 0 0 28px rgba(224,182,74,.30)}
+body[data-tier="vipplus"]::after{box-shadow:inset 0 0 0 3px #f2c94c, inset 0 0 26px rgba(242,201,76,.30)}
+body[data-tier="vip"]::after{box-shadow:inset 0 0 0 2.5px #e6c65c, inset 0 0 22px rgba(230,198,92,.24)}
+body[data-tier="premium"]::after{box-shadow:inset 0 0 0 2.5px #93b4ea, inset 0 0 20px rgba(147,180,234,.22)}
+body[data-tier="eco"]::after{box-shadow:inset 0 0 0 2.5px #6fcfa0, inset 0 0 20px rgba(111,207,160,.22)}
+body[data-tier="free"]::after{box-shadow:none}

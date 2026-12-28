@@ -336,6 +336,7 @@
       const info = planChipOf(u);
       pchip.innerHTML = (info.ico && PC_ICONS[info.ico] ? '<span class="pc-ico">' + PC_ICONS[info.ico] + '</span>' : '') + '<span class="pc-lbl">' + esc(info.label) + '</span>';
       pchip.className = 'plan-chip ' + info.key;
+      try { document.body.dataset.tier = info.key; } catch (e) { /* ignore */ }
       pchip.dataset.plan = info.planId || '';
       pchip.title = info.key === 'owner' ? 'حساب مالك — اضغط لعرض الباقات' : 'حالة الاشتراك — اضغط للترقية';
     }
