@@ -1477,6 +1477,7 @@
     const order = { pending: 0, approved: 1, rejected: 2 };
     list.slice().sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || String(b.created_at).localeCompare(String(a.created_at))).forEach((r) => {
       const tr = el('tr', r.status === 'pending' ? 'row-pending' : '');
+      tr.dataset.rid = r.id;
       tr.appendChild(el('td', 'cell-user', r.username || '—'));
       tr.appendChild(el('td', null, r.package_label || ('— ' + Number(r.count || 0).toLocaleString('en-US') + ' رسالة')));
       tr.appendChild(el('td', 'cell-money', Number(r.price || 0).toLocaleString('en-US') + ' ج.م'));
@@ -3448,26 +3449,150 @@
   }
 
   let lastPendingSeen = null;
-  function watchNewPayments() {
-    if (!state.user || (state.user.role !== 'admin' && !state.user.owner)) return;
-    setInterval(async () => {
-      if (document.visibilityState !== 'visible') return;
-      try {
-        const r = await api('/admin/receipts');
-        const pending = (r.receipts || []).filter((x) => x.status === 'pending').length;
-        const badge = $('admin-badge');
-        if (badge) { badge.textContent = pending; badge.classList.toggle('hidden', pending === 0); }
-        if ($('os-pending')) $('os-pending').textContent = pending;
-        const sbadge = $('sb-pending');
-        if (sbadge) { sbadge.textContent = pending; sbadge.classList.toggle('hidden', pending === 0); }
-        if (lastPendingSeen !== null && pending > lastPendingSeen) {
-          toast('وصلك تحويل جديد — ' + pending + ' قيد المراجعة', 'ok');
-          if (window.amirppDesktop && window.amirppDesktop.notify) window.amirppDesktop.notify('تحويل جديد', 'عندك ' + pending + ' تحويل مستني مراجعة في لوحة المالك');
-        }
-        lastPendingSeen = pending;
-      } catch { /* ignore */ }
-    }, 60000);
+  const paySeen = new Set();
+  function payMethodLabel(m) { return m === 'vodafone' ? 'فودافون كاش' : m === 'instapay' ? 'إنستا باي' : '—'; }
+  function payNotifyOpen(r) {
+    showAdmin();
+    const nav = document.querySelector('[data-goto="تأكيدات الدفع"]');
+    if (nav) nav.click();
   }
+  const PAY_REMIND_MS = 5 * 60 * 1000;
+  const payRemind = new Map();
+  window.__payAlertCount = 0;
+  function payAlert(item, title) {
+    window.__payAlertCount = (window.__payAlertCount || 0) + 1;
+    const line = (item.username || '') + ' — ' + (item.package_label || '') + ' — ' + Number(item.price || 0).toLocaleString('en-US') + ' ج.م';
+    toast(title + ': ' + line, 'ok');
+    if (window.amirppDesktop && window.amirppDesktop.notify) window.amirppDesktop.notify(title, line);
+    try {
+      if (window.amirppDesktop && window.amirppDesktop.deskLog) {
+        window.amirppDesktop.deskLog({ channel: 'facebook', action: 'pay-notify', detail: (item.username || '') + ' · ' + (item.package_label || '') + ' · ' + Number(item.price || 0) + ' ج.م · ' + title });
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function showPayNotify(r) {
+    const box = $('pay-notify');
+    if (!box) return;
+    if (box.querySelector('[data-id="' + r.id + '"]')) return;
+    const card = el('div', 'pn-card');
+    card.dataset.id = r.id;
+    const head = el('div', 'pn-head');
+    head.appendChild(el('span', 'pn-title', 'طلب دفع جديد'));
+    head.appendChild(el('span', 'pn-time', timeStr(r.created_at)));
+    card.appendChild(head);
+    const rows = el('div', 'pn-rows');
+    [
+      ['العميل', r.username || '—'],
+      ['الباقة', r.package_label || ('— ' + Number(r.count || 0).toLocaleString('en-US') + ' رسالة')],
+      ['المبلغ', Number(r.price || 0).toLocaleString('en-US') + ' ج.م'],
+      ['الطريقة', payMethodLabel(r.method)],
+      ['حوّل من', r.payer || '—'],
+      ['رقم العملية', r.txn_ref || '—'],
+    ].forEach((pair) => {
+      const row = el('div', 'pn-row' + (pair[0] === 'المبلغ' ? ' pn-row-amount' : ''));
+      row.appendChild(el('span', 'pn-k', pair[0]));
+      row.appendChild(el('span', 'pn-v', pair[1]));
+      rows.appendChild(row);
+    });
+    card.appendChild(rows);
+    const acts = el('div', 'pn-acts');
+    const decide = async (action, btn) => {
+      btn.disabled = true;
+      const label = btn.textContent;
+      btn.textContent = 'لحظة…';
+      try {
+        await api('/admin/receipts', { method: 'POST', body: { id: r.id, action } });
+        card.remove();
+        toast(action === 'approve' ? ('اتأكد والرصيد اتحمّل — ' + (r.username || '')) : ('الطلب اترفض — ' + (r.username || '')), 'ok');
+        try { await loadAdmin(); } catch (e) { /* ignore */ }
+        pollPayments(false);
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = label;
+        toast(e.message, 'err');
+      }
+    };
+    const ok = el('button', 'btn small pn-btn pn-ok', 'موافقة');
+    ok.addEventListener('click', () => decide('approve', ok));
+    const no = el('button', 'btn small pn-btn pn-no', 'رفض');
+    no.addEventListener('click', () => decide('reject', no));
+    const view = el('button', 'btn small pn-btn pn-view', 'تفاصيل');
+    view.addEventListener('click', () => { card.remove(); payNotifyOpen(r); });
+    acts.appendChild(ok);
+    acts.appendChild(no);
+    acts.appendChild(view);
+    card.appendChild(acts);
+    box.appendChild(card);
+    box.classList.remove('hidden');
+  }
+  async function pollPayments(first) {
+    if (!state.user || (!state.user.owner && state.user.role !== 'admin')) return;
+    try {
+      const r = await api('/admin/receipts');
+      const list = r.receipts || [];
+      state.receipts = list;
+      const pendingList = list.filter((x) => x.status === 'pending');
+      const pending = pendingList.length;
+      const badge = $('admin-badge');
+      if (badge) { badge.textContent = pending; badge.classList.toggle('hidden', pending === 0); }
+      if ($('os-pending')) $('os-pending').textContent = pending;
+      const sbadge = $('sb-pending');
+      if (sbadge) { sbadge.textContent = pending; sbadge.classList.toggle('hidden', pending === 0); }
+      const chip = $('receipts-new');
+      if (chip) { chip.textContent = pending + ' جديد'; chip.classList.toggle('hidden', !pending); }
+      state.payPending = pendingList;
+      try { renderNotifs(); } catch (e) { /* ignore */ }
+      const stillPending = new Set(pendingList.map((x) => x.id));
+      Array.from(payRemind.keys()).forEach((id) => {
+        if (!stillPending.has(id)) {
+          payRemind.delete(id);
+          const card = $('pay-notify') ? $('pay-notify').querySelector('[data-id="' + id + '"]') : null;
+          if (card) card.remove();
+        }
+      });
+      pendingList.forEach((item) => {
+        if (!state.user.owner) return;
+        const fresh = (Date.now() - new Date(item.created_at).getTime()) < 30 * 60 * 1000;
+        if (!paySeen.has(item.id)) {
+          paySeen.add(item.id);
+          if (first && !fresh) return;
+          showPayNotify(item);
+          payRemind.set(item.id, Date.now());
+          payAlert(item, 'طلب دفع جديد');
+          return;
+        }
+        const last = payRemind.get(item.id) || 0;
+        if (Date.now() - last >= PAY_REMIND_MS) {
+          payRemind.set(item.id, Date.now());
+          showPayNotify(item);
+          const card = $('pay-notify') ? $('pay-notify').querySelector('[data-id="' + item.id + '"]') : null;
+          if (card) { card.classList.remove('pn-pulse'); void card.offsetWidth; card.classList.add('pn-pulse'); }
+          payAlert(item, 'طلب دفع لسه مستني قرارك');
+        }
+      });
+      if (!state.user.owner && lastPendingSeen !== null && pending > lastPendingSeen) {
+        toast('وصلك تحويل جديد — ' + pending + ' قيد المراجعة', 'ok');
+      }
+      lastPendingSeen = pending;
+    } catch (e) { /* ignore */ }
+  }
+  let payWatchStarted = false;
+  let payWatchTries = 0;
+  function watchNewPayments() {
+    if (!state.user || (state.user.role !== 'admin' && !state.user.owner)) {
+      if (!payWatchStarted && payWatchTries < 60) {
+        payWatchTries++;
+        setTimeout(watchNewPayments, 2000);
+      }
+      return;
+    }
+    if (payWatchStarted) return;
+    payWatchStarted = true;
+    pollPayments(true);
+    setInterval(() => { if (document.visibilityState === 'visible') pollPayments(false); }, 15000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollPayments(false); });
+  }
+  window.__watchPay = watchNewPayments;
 
   async function refreshAll() {
     const btn = $('btn-refresh');
@@ -4239,22 +4364,32 @@
     return new Date(Number(ts)).toLocaleDateString('ar-EG-u-nu-latn');
   }
 
+  function payNotifItem(r) {
+    const method = r.method === 'vodafone' ? 'فودافون كاش' : r.method === 'instapay' ? 'إنستا باي' : '—';
+    return '<button class="np-item unread np-pay" data-pay="' + esc(r.id) + '" type="button">' +
+      '<span class="np-ico np-ico-pay">💳</span>' +
+      '<span class="np-main"><span class="np-top"><span class="np-name">طلب دفع — ' + esc(r.username || 'عميل') + '</span><span class="np-time">' + relTime(new Date(r.created_at).getTime()) + '</span></span>' +
+      '<span class="np-txt">' + esc((r.package_label || '') + ' · ' + Number(r.price || 0).toLocaleString('en-US') + ' ج.م · ' + method + (r.txn_ref ? ' · عملية ' + r.txn_ref : '')) + '</span></span>' +
+      '<span class="np-dot"></span></button>';
+  }
+
   function renderNotifs() {
     const list = $('notif-list');
     const badge = $('notif-count');
     if (!list) return;
-    const unread = NOTIFS.filter((m) => m.direction === 'in' && !m.read).length;
+    const payList = (state.payPending || []);
+    const unread = NOTIFS.filter((m) => m.direction === 'in' && !m.read).length + payList.length;
     if (badge) {
       badge.textContent = unread > 99 ? '99+' : String(unread);
       badge.classList.toggle('hidden', unread === 0);
     }
     const bell = $('btn-notif');
     if (bell) bell.classList.toggle('has-unread', unread > 0);
-    if (!NOTIFS.length) {
+    if (!NOTIFS.length && !payList.length) {
       list.innerHTML = '<div class="np-empty">مفيش رسايل جديدة.<br>أول ما حد يبعتلك رسالة على فيسبوك أو إنستجرام أو واتساب هتلاقيها هنا.</div>';
       return;
     }
-    list.innerHTML = NOTIFS.map((m) => {
+    list.innerHTML = payList.map(payNotifItem).join('') + NOTIFS.map((m) => {
       const ch = CH_LABEL[m.channel] ? m.channel : 'facebook';
       const isUnread = m.direction === 'in' && !m.read;
       return '<button class="np-item' + (isUnread ? ' unread' : '') + '" data-cid="' + esc(m.conversation_id) + '" type="button">' +
@@ -4265,9 +4400,29 @@
         '</button>';
     }).join('');
     list.querySelectorAll('.np-item').forEach((el) => {
+      if (el.getAttribute('data-pay')) { el.addEventListener('click', () => openPayRequest(el.getAttribute('data-pay'))); return; }
       el.addEventListener('click', () => openConv(el.getAttribute('data-cid')));
     });
   }
+
+  async function openPayRequest(id) {
+    toggleNotif(false);
+    try {
+      showAdmin();
+      await loadAdmin();
+      const nav = document.querySelector('[data-goto="تأكيدات الدفع"]');
+      if (nav) nav.click();
+      setTimeout(() => {
+        const row = document.querySelector('#admin-receipts tr[data-rid="' + id + '"]');
+        if (row) {
+          row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          row.classList.add('row-flash');
+          setTimeout(() => row.classList.remove('row-flash'), 4000);
+        }
+      }, 500);
+    } catch (e) { /* ignore */ }
+  }
+  window.__openPayRequest = openPayRequest;
 
   async function loadNotifs() {
     if (!document.body.classList.contains('authed')) return;

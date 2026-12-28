@@ -1080,3 +1080,33 @@ body[data-tier="eco"]::before,body[data-tier="free"]::before{box-shadow:none;bac
 .pay-details b{color:#0b3d91}
 #pay-open-link{display:inline-flex;margin:4px 0 2px}
 #pay-status{min-height:18px;margin-top:6px;font-weight:700;color:#0b3d91}
+
+/* إشعارات طلبات الدفع للمالك */
+.pay-notify{position:fixed;bottom:18px;left:18px;z-index:9000;display:flex;flex-direction:column;gap:10px;width:340px;max-width:calc(100vw - 24px)}
+.pay-notify.hidden{display:none}
+.pn-card{background:#ffffff;color:#0f172a;border:2px solid #cfd9ea;border-radius:14px;padding:14px 16px;box-shadow:0 16px 38px rgba(9,20,44,.28);font-size:13.5px}
+.pn-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e6ecf6}
+.pn-title{font-weight:900;color:#0d7538;font-size:14.5px}
+.pn-time{font-size:11.5px;color:#64748b;font-weight:700}
+.pn-rows{display:flex;flex-direction:column;gap:6px}
+.pn-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.pn-k{color:#64748b;font-size:12.5px;font-weight:700}
+.pn-v{font-weight:900;font-size:13.5px;color:#0f172a;word-break:break-all;text-align:left;direction:ltr}
+.pn-row-amount{margin:6px 0;padding:8px 10px;background:#eef4ff;border-radius:10px;border:1px solid #cddcfb}
+.pn-row-amount .pn-k{color:#1d4ed8}
+.pn-row-amount .pn-v{font-size:19px;color:#0b3d91}
+.pn-acts{display:flex;gap:8px;margin-top:12px}
+.pn-btn{flex:1;justify-content:center;height:36px;border:0;border-radius:10px;font-weight:900;font-size:13px;color:#fff;cursor:pointer}
+.pn-ok{background:#12a150}
+.pn-ok:hover{background:#0e8a44}
+.pn-no{background:#dc2626}
+.pn-no:hover{background:#b91c1c}
+.pn-view{background:#334155}
+.pn-view:hover{background:#1f2b3d}
+.pn-card.pn-pulse{animation:pnPulse 1s ease 2;border-color:#f5c542}
+@keyframes pnPulse{0%{box-shadow:0 0 0 0 rgba(245,197,66,.75)}100%{box-shadow:0 0 0 16px rgba(245,197,66,0)}}
+.np-ico-pay{background:#e8f6ee;color:#0d7538;font-size:15px}
+.np-item.np-pay .np-name{color:#0b3d91}
+tr.row-flash{animation:rowFlash 1.1s ease 3}
+@keyframes rowFlash{0%{background:#fff7d6}100%{background:transparent}}
+@media (max-width:560px){.pay-notify{left:8px;right:8px;width:auto;bottom:10px}.pn-v{font-size:13px}.pn-row-amount .pn-v{font-size:17px}}

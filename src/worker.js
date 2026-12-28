@@ -1953,6 +1953,13 @@ async function handleApi(request, env, url) {
         .run();
     }
     await audit(env, user, 'purchase_request', pkg.label + ' — ' + finalPrice + ' ج.م' + (useDiscount ? ' (خصم أول شراء)' : ''), request);
+    try {
+      const owners = await env.DB.prepare('SELECT id FROM users WHERE owner = 1').all();
+      const line = (user.username || '') + ' — ' + (pkg.label || '') + ' — ' + finalPrice + ' ج.م';
+      for (const o of owners.results || []) {
+        await sendPush(env, o.id, 'طلب دفع جديد', line);
+      }
+    } catch (e) { /* ignore */ }
     return json({ receiptId: id, price: finalPrice, discount: useDiscount });
   }
 
