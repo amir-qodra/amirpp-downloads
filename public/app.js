@@ -168,7 +168,7 @@
 
   const newId = () => 's' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const blankScenario = (name) => ({
-    id: newId(), name: name || 'حملة جديد', text: '', spins: [], image: '', customImages: [], videoName: '',
+    id: newId(), name: name || 'حملة جديد', text: '', spins: ['', ''], image: '', customImages: [], videoName: '',
     createdAt: new Date().toISOString(),
   });
 
@@ -487,7 +487,7 @@
       const row = el('div', 'spin-row');
       const ta = el('textarea');
       ta.value = text;
-      ta.placeholder = 'رسالة تانية للكامبين…';
+      ta.placeholder = 'نسخة ' + (i + 2) + ' من الرسالة — لازم تختلف في كلماتها عن الباقي…';
       ta.addEventListener('input', () => { s.spins[i] = ta.value; updatePoolCount(); scheduleSave(); });
       const rm = el('button', 'icon-btn', '✕');
       rm.title = 'حذف الرسالة';
@@ -495,7 +495,7 @@
       row.append(ta, rm);
       wrap.appendChild(row);
     });
-    if (!(s.spins || []).length) wrap.appendChild(el('p', 'tiny muted', 'مفيش رسايل إضافية. لو حطيت أكتر من رسالة، الكامبين بيوزّعها من غير تكرار.'));
+    if (!(s.spins || []).length) wrap.appendChild(el('p', 'tiny muted', 'محتاج 3 نسخ من الرسالة على الأقل — الحملة مش هتتحفظ من غيرهم.'));
     updatePoolCount();
   }
 
@@ -771,9 +771,11 @@
   function openWarning() {
     const s = currentScenario();
     const contacts = state.data.contacts || [];
-    const texts = [s.text || '', ...(s.spins || [])].filter((t) => String(t).trim());
+    const texts = [s.text || '', ...(s.spins || [])].map((t) => String(t || '').trim()).filter(Boolean);
     if (!contacts.length) return toast('مفيش عملاء في القايمة', 'err');
     if (!texts.length) return toast('اكتب نص الرسالة الأول', 'err');
+    if (texts.length < 3) return toast('لازم 3 رسايل على الأقل — اكتب 3 نسخ مختلفة قبل ما تبدأ', 'err');
+    if (new Set(texts.map((t) => t.replace(/\s+/g, ' ').toLowerCase())).size !== texts.length) return toast('في نسختين متطابقتين — كل نسخة لازم تختلف في كلماتها', 'err');
     if (!state.user.owner && Number(state.user.remaining || 0) <= 0) return toast('رصيد الرسائل خلص. اشتر باقة', 'err');
     const { lo, hi } = intervalValues();
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) return toast('اكتب أقل وأكتر مدة بالثواني', 'err');

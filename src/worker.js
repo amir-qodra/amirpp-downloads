@@ -1201,6 +1201,21 @@ async function handleApi(request, env, url) {
     const contacts = Array.isArray(body.contacts) ? body.contacts.slice(0, 5000) : [];
     if (!contacts.length) return fail('مفيش عملاء في القايمة');
     if (!texts.some((t) => String(t || '').trim())) return fail('اكتب نص الرسالة الأول');
+    const cleanTexts = texts.map((t) => String(t || '').trim()).filter(Boolean);
+    if (cleanTexts.length < 3) return fail('لازم 3 رسايل على الأقل في الحملة — اكتب 3 نسخ مختلفة');
+    const norm = cleanTexts.map((t) => t.replace(/\s+/g, ' ').toLowerCase());
+    if (new Set(norm).size !== norm.length) return fail('الرسايل لازم تكون مختلفة عن بعضها — في نسخة مكررة حرفيًا');
+    if (norm.length === 3) {
+      const ws = norm.map((t) => new Set(t.split(' ')));
+      for (let i = 0; i < ws.length; i++) {
+        for (let j = i + 1; j < ws.length; j++) {
+          let inter = 0;
+          ws[i].forEach((w) => { if (ws[j].has(w)) inter++; });
+          const union = ws[i].size + ws[j].size - inter;
+          if (union > 0 && inter / union > 0.85) return fail('الرسايل التلاتة متشابهة جدًا — غيّر كلمات في كل نسخة');
+        }
+      }
+    }
     const wanted = (Array.isArray(body.channels) && body.channels.length ? body.channels : [body.channel])
       .filter((x) => CHANNELS.some((c) => c.id === x));
     const channels = wanted.length ? [...new Set(wanted)] : [CHANNELS.some((c) => c.id === user.channel) ? user.channel : 'facebook'];
@@ -2507,9 +2522,9 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.34';
+const APP_VERSION = '1.0.35';
 const APP_RELEASED_AT = '2026-12-28T04:52:25Z';
-const LATEST_VERSION = 'v1.0.34';
+const LATEST_VERSION = 'v1.0.35';
 async function getRelease(env) {
   const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قراءة صفحاتك من جلسة البوابة، وإعادة فحص جلسات فيسبوك/انستجرام/واتساب عند الرجوع للبرنامج.' };
   try {
@@ -2521,8 +2536,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.34', apk: 'v1.0.0', portable: '1.0.34' };
+const FALLBACK_VERSION = { setup: '1.0.35', apk: 'v1.0.0', portable: '1.0.35' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.35.exe': 'setup',
   'Amir-Sender-Setup-1.0.34.exe': 'setup',
   'Amir-Sender-Setup-1.0.33.exe': 'setup',
   'Amir-Sender-Setup-1.0.31.exe': 'setup',
@@ -2828,8 +2844,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80759553,
-        sizeMB: Math.round(80759553 / 1048576),
+        size: 80760389,
+        sizeMB: Math.round(80760389 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2859,12 +2875,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: a3CkDc84z+d1u1FPG62qCRZMOfRdF9tGk2UgcMfaiO39wgiccvFM4SUajPoZaIFXFjd78dlQkaKawcHc+QbtTw==',
-        '    size: 80759553',
-        '    blockMapSize: 85931',
+        '    sha512: DXRjsOB3r105DKWNUeA4DWHJOZws+Kzhqptswrg7XVCsvuPCOpH9HRkq0dyYaFPAvhoFdtTj65eYUpinUDuYCA==',
+        '    size: 80760389',
+        '    blockMapSize: 86016',
         'path: ' + fname,
-        'sha512: a3CkDc84z+d1u1FPG62qCRZMOfRdF9tGk2UgcMfaiO39wgiccvFM4SUajPoZaIFXFjd78dlQkaKawcHc+QbtTw==',
-        "releaseDate: '2026-12-28T05:27:00.000Z'",
+        'sha512: DXRjsOB3r105DKWNUeA4DWHJOZws+Kzhqptswrg7XVCsvuPCOpH9HRkq0dyYaFPAvhoFdtTj65eYUpinUDuYCA==',
+        "releaseDate: '2026-12-28T05:33:00.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
