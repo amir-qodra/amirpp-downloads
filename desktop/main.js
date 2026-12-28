@@ -1171,7 +1171,16 @@ ipcMain.handle('gateway:open', async (_e, payload) => {
     if (ch === 'whatsapp') {
       // واتساب: نافذة واحدة بس للربط والسحب (مفيش بوابة منفصلة فوقها)
       const w1 = waSingleWin(true);
-      try { if (win && !win.isDestroyed()) win.hide(); } catch (e) { /* ignore */ }
+      // البرنامج الرئيسي يفضل ظاهر — نافذة واتساب جنبه
+      try {
+        if (win && !win.isDestroyed()) {
+          const b = win.getBounds();
+          const wb = w1.getBounds();
+          w1.setBounds({ x: b.x + b.width + 8, y: b.y, width: wb.width, height: wb.height });
+          win.show(); win.focus();
+          w1.show(); w1.focus();
+        }
+      } catch (e) { /* ignore */ }
       startWaWatch();
       const cnt = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible()).length;
       deskLog(ch, 'main', 'gateway', 'فتحنا نافذة واتساب واحدة — نوافذ ظاهرة: ' + cnt);
