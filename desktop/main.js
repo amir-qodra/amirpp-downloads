@@ -904,43 +904,51 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
   const ch = String((payload && payload.channel) || 'facebook');
   const script = chan.PAGES_SCRIPT[ch];
   if (!script) return { ok: false, reason: 'read_failed', error: 'قناة مش مدعومة' };
-  // نافذة مخفية بجلسة القناة نفسها — مش بنلمس نافذة البوابة اللي المستخدم شغال فيها
-  let win = null;
   const urls = [
-    (chan.PAGES_URL[ch] || 'https://business.facebook.com/latest/settings/pages'),
+    'https://business.facebook.com/latest/settings/pages',
     'https://www.facebook.com/pages/?category=your_pages',
-    'https://business.facebook.com/settings/pages',
     'https://business.facebook.com/latest/pages',
-    'https://www.facebook.com/pages/?category=your_pages&ref=bookmarks',
   ];
   let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
+  // 1) الأفضل: نستخدم نافذة البوابة نفسها (جلسة دافئة ومسجل دخول فعلًا)
+  const usingGateway = !!(gatewayView && !gatewayView.webContents.isDestroyed());
+  let win = null;
+  let wc = null;
   try {
-    uaFor('persist:' + ch + '-main');
-    win = new BrowserWindow({ width: 1000, height: 760, show: false, webPreferences: { partition: 'persist:' + ch + '-main', contextIsolation: true, nodeIntegration: false } });
-    try { win.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+    if (usingGateway) {
+      wc = gatewayView.webContents;
+      deskLog(ch, 'main', 'pages-step', 'بنقرا من نافذة البوابة نفسها');
+    } else {
+      uaFor('persist:' + ch + '-main');
+      win = new BrowserWindow({ width: 1000, height: 760, show: false, webPreferences: { partition: 'persist:' + ch + '-main', contextIsolation: true, nodeIntegration: false } });
+      try { win.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+      wc = win.webContents;
+      deskLog(ch, 'main', 'pages-step', 'مفيش بوابة — بنفتح نافذة مخفية بجلسة القناة');
+    }
+    const backUrl = usingGateway ? (wc.getURL() || '') : '';
     for (const u of urls) {
       try {
-        await Promise.race([
-          win.webContents.loadURL(u).catch(() => null),
-          chan.sleep(15000),
-        ]);
-        await chan.sleep(6000);
+        deskLog(ch, 'main', 'pages-step', 'بنفتح ' + u);
+        await Promise.race([wc.loadURL(u).catch(() => null), chan.sleep(15000)]);
+        await chan.sleep(7000);
         const res = await Promise.race([
-          win.webContents.executeJavaScript(script, true),
-          chan.sleep(10000).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
+          wc.executeJavaScript(script, true),
+          chan.sleep(12000).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
         ]);
         const r = res || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
         if (r.ok && r.pages && r.pages.length) {
           deskLog(ch, 'main', 'pages', 'لقينا ' + r.pages.length + ' صفحة من ' + u);
+          if (usingGateway && backUrl) { wc.loadURL(backUrl).catch(() => {}); }
           return r;
         }
         last = r;
-        deskLog(ch, 'main', 'pages-fail', 'محاولة ' + u + ' → ' + (r.reason || '؟') + ': ' + String(r.error || '').slice(0, 120));
+        deskLog(ch, 'main', 'pages-fail', u + ' → ' + (r.reason || '؟') + ': ' + String(r.error || '').slice(0, 120));
       } catch (e) {
         last = { ok: false, reason: 'read_failed', error: String((e && e.message) || e).slice(0, 160) };
         deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + u + ': ' + last.error);
       }
     }
+    if (usingGateway && backUrl) { wc.loadURL(backUrl).catch(() => {}); }
     return last;
   } catch (e) {
     const msg = String((e && e.message) || e).slice(0, 200);
@@ -949,11 +957,6 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
   } finally {
     try { if (win && !win.isDestroyed()) win.close(); } catch (e) { /* ignore */ }
   }
-});
-
-ipcMain.handle('auth:set', async (_e, payload) => {
-  setAuthToken(payload && payload.token);
-  return { ok: true };
 });
 
 ipcMain.handle('desk:log', async (_e, payload) => {
