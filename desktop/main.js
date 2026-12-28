@@ -1498,34 +1498,52 @@ async function fetchLatest() {
   }
 }
 
-function downloadTo(url, dest, onProgress) {
+function downloadTo(url, dest, onProgress, expectedTotal) {
   return new Promise((resolve, reject) => {
     const req = net.request(url);
+    let stall = null;
+    let done = false;
+    const clearStall = () => { if (stall) { clearTimeout(stall); stall = null; } };
+    const armStall = () => {
+      clearStall();
+      stall = setTimeout(() => {
+        if (done) return;
+        done = true;
+        try { req.abort(); } catch (e) { /* ignore */ }
+        reject(new Error('التحميل وقف — مفيش بيانات من ٢٥ ثانية'));
+      }, 25000);
+    };
+    armStall();
     req.on('response', (res) => {
       if (res.statusCode !== 200 && res.statusCode !== 206) {
+        done = true; clearStall();
         reject(new Error('HTTP ' + res.statusCode));
         return;
       }
-      const total = Number(res.headers['content-length'] || 0);
+      // لو السيرفر مبعش حجم، نستخدم الحجم المتوقع من معلومات التحديث
+      const total = Number(res.headers['content-length'] || 0) || Number(expectedTotal || 0);
       let got = 0;
       let last = 0;
       const ws = fs.createWriteStream(dest);
+      if (onProgress) { try { onProgress({ transferred: 0, total: total }); } catch (e) { /* ignore */ } }
       res.on('data', (chunk) => {
+        armStall();
         ws.write(chunk);
         got += chunk.length;
         const now = Date.now();
-        if (onProgress && (now - last > 200)) {
+        if (onProgress && (now - last > 150)) {
           last = now;
           try { onProgress({ transferred: got, total: total }); } catch (e) { /* ignore */ }
         }
       });
       res.on('end', () => ws.end(() => {
+        done = true; clearStall();
         if (onProgress) { try { onProgress({ transferred: got, total: total || got }); } catch (e) { /* ignore */ } }
         resolve(dest);
       }));
-      res.on('error', (err) => reject(err));
+      res.on('error', (err) => { done = true; clearStall(); reject(err); });
     });
-    req.on('error', (err) => reject(err));
+    req.on('error', (err) => { done = true; clearStall(); reject(err); });
     req.end();
   });
 }
@@ -1546,11 +1564,25 @@ async function applyAsarUpdate(info) {
   const asarPath = path.join(tmpRoot, 'app.asar');
   try {
     fs.mkdirSync(tmpRoot, { recursive: true });
-    updateStatus({ phase: 'download', pct: 0 });
+    const expectAsar = Number(info.asar.size || 0);
+    updateStatus({ phase: 'download', pct: 0, transferred: 0, total: expectAsar });
+    let asarLastT = 0;
+    let asarLastB = 0;
+    let asarBps = 0;
     await downloadTo(APP_URL + info.asar.url, asarPath, (pr) => {
-      const pct = pr.total ? Math.min(99, Math.round((pr.transferred / pr.total) * 100)) : 0;
-      updateStatus({ phase: 'download', pct: pct, transferred: pr.transferred, total: pr.total });
-    });
+      const total = pr.total || expectAsar;
+      const now = Date.now();
+      if (asarLastT && now > asarLastT) {
+        const dt = (now - asarLastT) / 1000;
+        const db = pr.transferred - asarLastB;
+        if (dt > 0.2 && db >= 0) asarBps = db / dt;
+      }
+      asarLastT = now;
+      asarLastB = pr.transferred;
+      const pct = total ? Math.min(99, Math.floor((pr.transferred / total) * 100)) : 0;
+      const eta = (asarBps > 0 && total > pr.transferred) ? Math.round((total - pr.transferred) / asarBps) : null;
+      updateStatus({ phase: 'download', pct: pct, transferred: pr.transferred, total: total, bps: Math.round(asarBps), eta: eta });
+    }, expectAsar);
     const buf = fs.readFileSync(asarPath);
     const h = crypto.createHash('sha256').update(buf).digest('hex');
     updateStatus({ phase: 'verify', pct: 100 });
@@ -1639,8 +1671,24 @@ async function applyUpdateNow(info) {
   const outDir = path.join(tmpRoot, 'files');
   try {
     fs.mkdirSync(outDir, { recursive: true });
-    updateStatus({ phase: 'download', pct: 0 });
-    await downloadTo(APP_URL + (info.url || '/dl/AmirPP-Campaigns-Portable.zip'), zipPath);
+    updateStatus({ phase: 'download', pct: 0, transferred: 0, total: 0 });
+    let fullLastT = 0;
+    let fullLastB = 0;
+    let fullBps = 0;
+    await downloadTo(APP_URL + (info.url || '/dl/AmirPP-Campaigns-Portable.zip'), zipPath, (pr) => {
+      const total = pr.total || 0;
+      const now = Date.now();
+      if (fullLastT && now > fullLastT) {
+        const dt = (now - fullLastT) / 1000;
+        const db = pr.transferred - fullLastB;
+        if (dt > 0.2 && db >= 0) fullBps = db / dt;
+      }
+      fullLastT = now;
+      fullLastB = pr.transferred;
+      const pct = total ? Math.min(95, Math.floor((pr.transferred / total) * 100)) : 0;
+      const eta = (fullBps > 0 && total > pr.transferred) ? Math.round((total - pr.transferred) / fullBps) : null;
+      updateStatus({ phase: 'download', pct: pct, transferred: pr.transferred, total: total, bps: Math.round(fullBps), eta: eta });
+    });
     updateStatus({ phase: 'extract', pct: 60 });
     await runPowerShell(['Expand-Archive', '-LiteralPath', "'" + zipPath + "'", '-DestinationPath', "'" + outDir + "'", '-Force']);
     updateStatus({ phase: 'apply', pct: 85 });

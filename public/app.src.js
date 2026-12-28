@@ -2050,7 +2050,7 @@
       window.amirppDesktop.onUpdateStatus((st) => {
         if (!st) return;
         if (st.phase === 'available') showUpdateModal(st);
-        else if (st.phase === 'download') { setUpdateStep('download'); setUpdateProgress(typeof st.pct === 'number' ? st.pct : 0, 'بينزّل النسخة الجديدة…'); }
+        else if (st.phase === 'download') { setUpdateStep('download'); setUpdateProgress(typeof st.pct === 'number' ? st.pct : 0, 'بينزّل النسخة الجديدة…', { done: st.transferred, total: st.total, bps: st.bps, eta: st.eta }); }
         else if (st.phase === 'verify') { setUpdateStep('verify'); setUpdateProgress(100, 'بيتحقق من الملف…'); }
         else if (st.phase === 'extract') { setUpdateStep('install'); setUpdateProgress(60, 'بيفك الضغط…'); }
         else if (st.phase === 'apply') { setUpdateStep('install'); setUpdateProgress(85, 'بيستبدل الملفات…'); }
@@ -3386,28 +3386,38 @@
   }
 
   let updTotal = 0;
-  let updLast = { t: 0, pct: 0, speed: 0 };
+  let updLast = { t: 0, pct: 0, speed: 0, done: 0 };
   function fmtMB(b) { return (b / 1048576).toFixed(1) + ' ميجا'; }
   function setUpdateProgress(pct, text, meta) {
     const box = $('upd-progress');
     if (box) box.classList.remove('hidden');
+    const m = meta || {};
     const p = Math.max(0, Math.min(100, Math.round(pct || 0)));
     const bar = $('upd-bar');
     if (bar) bar.style.width = p + '%';
     const ph = $('upd-phase');
     if (ph) ph.textContent = text || '';
     const now = Date.now();
-    if (updLast.t && p > updLast.pct && now > updLast.t) {
+    // الأرقام الحقيقية من حدث التحميل (بايتات + سرعة)، ولو مش موجودة نحسبها من النسبة
+    const totalB = Number(m.total) > 0 ? Number(m.total) : (updTotal || 0);
+    const doneB = Number(m.done) >= 0 && m.done !== undefined ? Number(m.done) : (totalB ? Math.round(totalB * p / 100) : 0);
+    let bps = Number(m.bps) || 0;
+    if (!bps && updLast.t && doneB > updLast.done && now > updLast.t) {
       const dt = (now - updLast.t) / 1000;
-      const dBytes = (updTotal || 0) * (p - updLast.pct) / 100;
-      if (dt > 0.4 && dBytes > 0) updLast.speed = dBytes / dt;
+      if (dt > 0.3) bps = (doneB - updLast.done) / dt;
     }
-    updLast.t = now; updLast.pct = p;
+    if (bps > 0) updLast.speed = bps;
+    updLast.t = now; updLast.pct = p; updLast.done = doneB;
     const info = $('upd-live');
     if (info) {
-      const done = updTotal ? Math.round(updTotal * p / 100) : 0;
       const sp = updLast.speed ? (updLast.speed / 1048576).toFixed(1) + ' ميجا/ث' : '';
-      info.innerHTML = '<b>' + p + '%</b>' + (updTotal ? (' · ' + fmtMB(done) + ' من ' + fmtMB(updTotal)) : '') + (sp ? (' · ' + sp) : '');
+      let eta = Number(m.eta);
+      if (!Number.isFinite(eta) && updLast.speed > 0 && totalB > doneB) eta = Math.round((totalB - doneB) / updLast.speed);
+      const etaTxt = (Number.isFinite(eta) && eta >= 0) ? ('باقي ' + eta + ' ثانية') : '';
+      info.innerHTML = '<b>' + p + '%</b>'
+        + (totalB ? (' · ' + fmtMB(doneB) + ' من ' + fmtMB(totalB)) : '')
+        + (sp ? (' · ' + sp) : '')
+        + (etaTxt ? (' · ' + etaTxt) : '');
     }
   }
   function setUpdateStep(step) {
