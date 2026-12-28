@@ -77,7 +77,9 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  win.loadURL(APP_URL);
+  // كسر الكاش: البرنامج بيحمّل الموقع بنسخة مربوطة برقم إصدار البرنامج
+  try { win.webContents.session.clearCache(); } catch (e) { /* ignore */ }
+  win.loadURL(APP_URL + '/?v=' + app.getVersion());
   win.on('close', (e) => {
     if (!quitting) {
       e.preventDefault();
