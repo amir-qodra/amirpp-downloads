@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('amirppDesktop', {
   testSend: (payload) => ipcRenderer.invoke('channel:test-send', payload),
   channelConnect: (payload) => ipcRenderer.invoke('channel:connect', payload),
   channelStatus: (payload) => ipcRenderer.invoke('channel:status', payload),
+  onChannelConnected: (cb) => { ipcRenderer.removeAllListeners('channel:connected'); ipcRenderer.on('channel:connected', (_e, p) => cb && cb(p)); },
   channelSend: (payload) => ipcRenderer.invoke('channel:send', payload),
   channelStop: () => ipcRenderer.invoke('channel:stop'),
   gatewayOpen: (payload) => ipcRenderer.invoke('gateway:open', payload),

@@ -2058,6 +2058,23 @@
         else if (st.phase === 'error') { setUpdateProgress(0, 'التحديث ماقدرش يكمل: ' + (st.error || '')); }
       });
     }
+    if (window.amirppDesktop && window.amirppDesktop.onChannelConnected) {
+      window.amirppDesktop.onChannelConnected(async (ev) => {
+        try {
+          if (!ev || !ev.channel) return;
+          const nm = String(ev.name || ev.handle || '').trim();
+          const nmEl = $('cn-name');
+          if (nmEl && nm && !String(nmEl.value || '').trim()) nmEl.value = nm;
+          await api('/accounts/connect', { method: 'POST', body: { channel: ev.channel, pageName: nm || 'حسابي', accountName: nm || 'حسابي' } });
+          stopCnPoll();
+          cnDone = true;
+          const mm = $('modal-connect');
+          if (mm) mm.classList.add('hidden');
+          renderAccounts();
+          toast('اتربط ' + ((CH_META[ev.channel] && CH_META[ev.channel].label) || '') + ' ✅ ' + nm, 'ok');
+        } catch (e) { /* ignore */ }
+      });
+    }
     if (window.amirppDesktop && window.amirppDesktop.onGatewayClosed) {
       window.amirppDesktop.onGatewayClosed(() => {
         ['modal-connect', 'modal-page-pick'].forEach((id) => { const el = $(id); if (el) el.classList.add('hidden'); });

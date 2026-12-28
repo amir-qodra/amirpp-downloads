@@ -307,6 +307,37 @@ function waExec(js) {
   }
 }
 
+// متابعة حالة واتساب من الـ main (تايمر الـ main مش بيتبطّأ زي النوافذ المخفية)
+let waWatch = null;
+function stopWaWatch() {
+  if (waWatch) { clearInterval(waWatch); waWatch = null; }
+}
+function startWaWatch() {
+  stopWaWatch();
+  let ticks = 0;
+  waWatch = setInterval(async () => {
+    ticks++;
+    if (ticks > 120) { stopWaWatch(); return; } // ٥ دقايق بحد أقصى
+    try {
+      const st = await probeChannel('whatsapp', 'main', { show: false, load: false });
+      const sg = (st && st.signals) || {};
+      deskLog('whatsapp', 'main', 'wa-state', 'connected=' + (st && st.status === 'connected') +
+        ' | source=' + ((st && st.via) || (sg.pane ? 'dom' : (sg.wid ? 'wid' : 'cookies'))) +
+        ' | pane=' + (sg.pane ? 1 : 0) + ' wid=' + (sg.wid ? 1 : 0) + ' qr=' + (sg.qr ? 1 : 0) +
+        ' | name=' + String((st && st.name) || ''));
+      if (st && st.status === 'connected') {
+        stopWaWatch();
+        try {
+          if (win && !win.isDestroyed()) {
+            win.webContents.send('channel:connected', { channel: 'whatsapp', name: st.name || '', handle: st.handle || '' });
+            win.show(); win.focus();
+          }
+        } catch (e) { /* ignore */ }
+      }
+    } catch (e) { /* ignore */ }
+  }, 2500);
+}
+
 // نافذة واتساب واحدة: الربط والسحب والإرسال كلهم من هنا (نفس الجلسة persist:whatsapp-main)
 function waSingleWin(show) {
   const w = getChanWin('whatsapp', 'main', !!show);
@@ -928,6 +959,7 @@ function getChanWin(ch, senderId, show) {
     chanWins.delete(key);
     // نافذة واتساب واحدة: لما تتقفل نرجّع نافذة البرنامج
     if (ch === 'whatsapp') {
+      stopWaWatch();
       try { if (win && !win.isDestroyed()) { win.show(); win.focus(); } } catch (e) { /* ignore */ }
       try { if (win && !win.isDestroyed()) win.webContents.send('gateway:closed'); } catch (e) { /* ignore */ }
     }
@@ -995,7 +1027,7 @@ async function probeChannel(ch, senderId, opts) {
     if (res.adAccounts && res.adAccounts.length) patch.adAccounts = res.adAccounts.slice(0, 20);
     chanStore.set(key, patch);
     deskLog(ch, senderId, 'probe', status + (patch.name ? ' — ' + patch.name : '') + (patch.handle ? ' ' + patch.handle : ''));
-    return { ok: true, status: status, name: patch.name || '', handle: patch.handle || '', pages: patch.pages || [], adAccounts: patch.adAccounts || [] };
+    return { ok: true, status: status, name: patch.name || '', handle: patch.handle || '', pages: patch.pages || [], adAccounts: patch.adAccounts || [], signals: res.signals || null };
   } catch (e) {
     return { ok: false, status: 'off', error: 'تعذر فحص الجلسة' };
   }
@@ -1140,6 +1172,7 @@ ipcMain.handle('gateway:open', async (_e, payload) => {
       // واتساب: نافذة واحدة بس للربط والسحب (مفيش بوابة منفصلة فوقها)
       const w1 = waSingleWin(true);
       try { if (win && !win.isDestroyed()) win.hide(); } catch (e) { /* ignore */ }
+      startWaWatch();
       const cnt = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible()).length;
       deskLog(ch, 'main', 'gateway', 'فتحنا نافذة واتساب واحدة — نوافذ ظاهرة: ' + cnt);
       return { ok: true, channel: 'whatsapp', single: true, windows: cnt };
@@ -1313,6 +1346,7 @@ ipcMain.handle('channel:connect', async (_e, payload) => {
   const senderId = String((payload && payload.senderId) || 'main');
   const w = getChanWin(ch, senderId, true);
   await w.loadURL(chan.LOGIN_URL[ch]).catch(() => {});
+  if (ch === 'whatsapp') startWaWatch();
   deskLog(ch, senderId, 'connect', 'فتحنا نافذة تسجيل الدخول بجلسة محفوظة');
   return { ok: true, partition: 'persist:' + ch + '-' + senderId };
 });
