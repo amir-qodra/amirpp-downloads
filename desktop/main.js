@@ -631,6 +631,10 @@ ipcMain.handle('collect:now', async () => collectAll());
 /* ---------- جلسات القنوات: فيسبوك / إنستجرام / واتساب ---------- */
 const chan = require('./channels');
 const chanStore = new chan.Store(path.join(app.getPath('userData'), 'channels.json'));
+// تشخيص: مكان حفظ الجلسات على القرص + البارتيشنات المستخدمة
+try {
+  deskLog('whatsapp', 'main', 'boot', 'userData=' + app.getPath('userData') + ' | partitions: persist:whatsapp-main , persist:facebook-main , persist:instagram-main');
+} catch (e) { /* ignore */ }
 const chanWins = new Map();
 let chanSending = false;
 
@@ -917,7 +921,7 @@ async function domStatus(ch, opts) {
   let wc = null;
   let via = 'cookies';
   try {
-    if (gatewayView && !gatewayView.webContents.isDestroyed()) {
+    if (gatewayView && !gatewayView.webContents.isDestroyed() && gatewayCh === ch) {
       wc = gatewayView.webContents;
       via = 'gateway';
     } else if ((opts && opts.allowHidden) || cs.connected) {
@@ -928,7 +932,13 @@ async function domStatus(ch, opts) {
   } catch (e) { /* ignore */ }
   let res = null;
   if (wc) {
-    try { res = (await wc.executeJavaScript(chan.PROBE[ch], true)) || null; } catch (e) { res = null; }
+    const tries = ch === 'whatsapp' ? 6 : 1;
+    for (let i = 0; i < tries; i++) {
+      try { res = (await wc.executeJavaScript(chan.PROBE[ch], true)) || null; } catch (e) { res = null; }
+      if (ch !== 'whatsapp') break;
+      if (res && res.loggedIn) break;
+      await chan.sleep(2500);
+    }
   }
   let status = 'off';
   if (res) {
@@ -937,6 +947,7 @@ async function domStatus(ch, opts) {
   }
   if (status !== 'connected' && cs.connected) status = 'connected';
   const sig = (res && res.signals) ? (' signals=' + JSON.stringify(res.signals).slice(0, 160)) : '';
+  deskLog(ch, 'main', 'probe-tab', 'البوابة الحالية=' + gatewayCh + ' | بنقرا من=' + via + ' | ' + String((res && res.url) || ''));
   deskLog(ch, 'main', 'session', 'فحص(' + via + '): dom=' + (res && res.loggedIn ? 'داخل' : (res ? 'خارج' : 'مفيش قراءة')) + ' كوكيز=' + (cs.connected ? 'موجودة' : 'مفيش') + ' (' + cs.cookieNames.join(',') + ') إجمالي ' + cs.total + sig + ' → ' + status);
   return { status: status, res: res, cs: cs, via: via };
 }
@@ -977,7 +988,7 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
   ];
   let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
   // 1) الأفضل: نستخدم نافذة البوابة نفسها (جلسة دافئة ومسجل دخول فعلًا)
-  const usingGateway = !!(gatewayView && !gatewayView.webContents.isDestroyed());
+  const usingGateway = !!(gatewayView && !gatewayView.webContents.isDestroyed() && gatewayCh === ch);
   let win = null;
   let wc = null;
   try {
