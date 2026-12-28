@@ -19,6 +19,7 @@ jobs:
         working-directory: desktop
         run: npx electron-builder --win nsis --publish never
       - name: Syntax check desktop JS
+        shell: bash
         run: |
           cd desktop
           for f in main.js preload.js wa-scan.js channels.js; do node --check "$f"; done
