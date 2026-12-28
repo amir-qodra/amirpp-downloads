@@ -236,8 +236,6 @@ table.users td{white-space:nowrap}
 
 /* ---------- misc ---------- */
 .error{background:var(--red-soft);color:#b42318;border:1px solid #f4d4d5;border-radius:10px;padding:8px 11px;font-size:12.5px}
-.toast{position:fixed;bottom:22px;inset-inline-start:22px;background:#101828;color:#fff;padding:11px 16px;
-  border-radius:12px;font-size:13px;z-index:120;box-shadow:0 12px 30px rgba(16,24,40,.3);max-width:340px}
 .toast.ok{background:#0b7a3e}
 .toast.err{background:#b42318}
 
@@ -958,3 +956,13 @@ body.sb-collapsed{padding-right:64px}
   body{padding-right:64px}
   body.sb-collapsed{padding-right:64px}
 }
+
+/* الإشعارات: في منتصف الصفحة تحت شارة نوع الاشتراك، فوق بعضها */
+#toast{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:400;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+#toast.hidden{display:none}
+.toast-item{background:#101828;color:#fff;padding:11px 18px;border-radius:12px;font-weight:800;font-size:13px;box-shadow:0 14px 34px rgba(16,24,40,.28);animation:toastIn .18s ease-out;max-width:min(92vw,560px);text-align:center}
+.toast-item.ok{background:#0b7a3e}
+.toast-item.err{background:#b42318}
+.toast-item.out{opacity:0;transform:translateY(-6px);transition:opacity .22s ease,transform .22s ease}
+@keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@media(max-width:900px){#toast{top:70px;width:92vw}}

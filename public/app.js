@@ -142,10 +142,13 @@
 
   function toast(msg, kind) {
     const t = $('toast');
-    t.textContent = msg;
-    t.className = 'toast ' + (kind || '');
-    clearTimeout(t._h);
-    t._h = setTimeout(() => t.classList.add('hidden'), 2800);
+    if (!t) return;
+    const item = document.createElement('div');
+    item.className = 'toast-item ' + (kind || '');
+    item.textContent = msg;
+    t.appendChild(item);
+    t.classList.remove('hidden');
+    setTimeout(() => { item.classList.add('out'); setTimeout(() => item.remove(), 260); }, 3200);
   }
 
   const timeStr = (iso) => new Date(iso || Date.now()).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
