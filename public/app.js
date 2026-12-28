@@ -3911,6 +3911,31 @@
     }
   }
 
+  async function runChannelTest() {
+    const d = window.amirppDesktop;
+    if (!d || typeof d.testSend !== 'function') { toast('اختبار الإرسال شغال جوه البرنامج بس', 'err'); return; }
+    const toEl = $('cn-test-to');
+    const to = toEl ? toEl.value : '';
+    const btn = $('cn-test');
+    const hint = $('cn-hint');
+    if (btn) { btn.disabled = true; btn.textContent = 'بيبعت…'; }
+    if (hint) hint.textContent = 'بنبعت رسالة تجريبية ونتأكد إنها ظهرت…';
+    try {
+      const r = await d.testSend({ channel: cnChannel, to: to, text: 'رسالة تجريبية من Amir++ Sender ✅' });
+      const ok = !!(r && r.ok);
+      if (hint) {
+        hint.textContent = ok
+          ? (cnChannel === 'whatsapp' ? ('تم الإرسال والرسالة ظهرت في المحادثة (' + (r.tick || '') + ')') : 'الصفحة جاهزة للإرسال ومربع الكتابة شغال')
+          : ('الاختبار مافحش: ' + ((r && r.error) || 'سبب غير معروف'));
+      }
+      toast(ok ? 'الإرسال شغال' : 'الإرسال مش شغال', ok ? 'ok' : 'err');
+    } catch (e) {
+      if (hint) hint.textContent = 'الاختبار فشل: ' + (e.message || e);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'أرسل رسالة تجريبية'; }
+    }
+  }
+
   async function openConnect(ch) {
     const meta = CH_META[ch] || { label: ch };
     // بنفتح التاب فورًا جوه ضغطة المستخدم (قبل أي await) عشان المتصفح ميعتبرهوش popup محجوب
@@ -3976,6 +4001,8 @@
     if (!opened && !desk) { showAppGate(ch); return; }
     const m = $('modal-connect');
     if (!m) return;
+    const testBtn = $('cn-test');
+    if (testBtn && !testBtn.dataset.wired) { testBtn.dataset.wired = '1'; testBtn.addEventListener('click', runChannelTest); }
     if ($('cn-title')) $('cn-title').textContent = 'ربط ' + meta.label;
     if ($('cn-sub') && desk) {
       $('cn-sub').textContent = ch === 'whatsapp'

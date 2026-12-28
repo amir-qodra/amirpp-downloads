@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push((e.message||"")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){window.__errs.push("rej:"+((e.reason&&e.reason.message)||e.reason))});</script>
-<link rel="stylesheet" href="styles.css?v=0af469beda">
+<link rel="stylesheet" href="styles.css?v=95ba60e3b2">
 </head>
 <body>
 <div id="boot-splash" style="position:fixed;inset:0;z-index:99999;background:#0b1220;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">
@@ -68,6 +68,11 @@
       <button class="btn primary lg" id="cn-confirm" type="button">أكد الربط</button>
       <button class="btn ghost lg" id="cn-reopen" type="button">افتح التاب تاني</button>
       <button class="btn ghost lg" id="cn-back" type="button">العودة</button>
+    </div>
+    <div class="cn-test">
+      <label class="tiny muted">اختبار الإرسال بعد الربط</label>
+      <input id="cn-test-to" class="input" type="tel" dir="ltr" placeholder="رقم واتساب للاختبار (مثال 01027755536)">
+      <button class="btn ghost lg" id="cn-test" type="button">أرسل رسالة تجريبية</button>
     </div>
     <div class="ac-hint tiny muted" id="cn-hint">مستني الربط…</div>
   </div>
@@ -1167,6 +1172,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="engine.js"></script>
-<script src="app.js?v=b32b904913"></script>
+<script src="app.js?v=75fd98a9ea"></script>
 </body>
 </html>

@@ -1058,6 +1058,58 @@ ipcMain.handle('channel:status', async (_e, payload) => {
   return probeChannel(ch, String((payload && payload.senderId) || 'main'), { show: false, load: !!(payload && payload.reload) });
 });
 
+ipcMain.handle('channel:test-send', async (_e, payload) => {
+  const ch = String((payload && payload.channel) || 'whatsapp');
+  const to = String((payload && payload.to) || '').replace(/[^0-9]/g, '');
+  const text = String((payload && payload.text) || 'رسالة تجريبية من Amir++ Sender ✅');
+  deskLog(ch, 'main', 'test-step', 'اختبار إرسال → ' + (to || 'بدون رقم') + ' | نص: ' + text.slice(0, 40));
+  const st = await domStatus(ch, { allowHidden: true });
+  deskLog(ch, 'main', 'test-step', 'حالة الجلسة قبل الإرسال: ' + st.status + ' (via ' + st.via + ')');
+  if (st.status !== 'connected') return { ok: false, error: 'الجلسة مش متصلة (' + st.status + ')' };
+  if (ch === 'whatsapp') {
+    if (to.length < 8) return { ok: false, error: 'اكتب رقم صحيح' };
+    const r = await sendOne(ch, 'main', to, text);
+    deskLog(ch, 'main', 'test-step', 'الإرسال: ' + (r.ok ? 'تم الضغط على إرسال (' + (r.how || '') + ')' : 'فشل — ' + (r.error || '')));
+    await chan.sleep(4000);
+    const w = getChanWin(ch, 'main', false);
+    const info = await chanExec(w, `(() => {
+      try {
+        const out = [...document.querySelectorAll('#main div.message-out, #main .message-out')];
+        const last = out[out.length - 1];
+        const txt = last ? (last.innerText || '').slice(0, 120) : '';
+        let state = 'none';
+        if (last) {
+          if (last.querySelector('[data-icon="msg-dblcheck"], [data-icon="msg-dblcheck-ack"]')) state = 'delivered';
+          else if (last.querySelector('[data-icon="msg-check"]')) state = 'sent';
+          else if (last.querySelector('[data-icon="msg-time"], [data-icon="msg-time-ack"]')) state = 'pending';
+          else state = 'no-tick';
+        }
+        return { txt: txt, state: state, count: out.length, url: location.href };
+      } catch (e) { return { txt: '', state: 'err', count: 0 }; }
+    })()`) || {};
+    const matched = !!(info && info.txt && text.slice(0, 10) && info.txt.indexOf(text.slice(0, 10)) >= 0);
+    deskLog(ch, 'main', 'test-verify', 'الفقاعة الأخيرة: ' + String(info.state || '?') + ' | ظهر النص: ' + (matched ? 'أيوه' : 'لأ') + ' | عدد الفقاعات: ' + String(info.count || 0));
+    const okAll = !!r.ok && matched && (info.state === 'sent' || info.state === 'delivered' || info.state === 'pending' || info.state === 'no-tick');
+    return { ok: okAll, sent: !!r.ok, appeared: matched, tick: String(info.state || ''), error: okAll ? '' : (r.error || 'الرسالة مش ظاهرة في المحادثة') };
+  }
+  // فيسبوك: نتأكد إن صفحته شغالة ومربوطة وقادر يفتح محادثة عليها
+  const w = getChanWin(ch, 'main', false);
+  await w.loadURL('https://business.facebook.com/latest/inbox').catch(() => {});
+  await chan.sleep(9000);
+  const info = await chanExec(w, `(() => {
+    try {
+      const body = (document.body.innerText || '');
+      const composer = !!document.querySelector('div[contenteditable="true"][role="textbox"], div[aria-label][contenteditable="true"]');
+      const pageName = (document.querySelector('h1, [data-testid="page-name"]') || {}).innerText || '';
+      const needsLogin = !!document.querySelector('input[name="pass"], input#email');
+      return { composer: composer, page: String(pageName).slice(0, 60), needsLogin: needsLogin, url: location.href, hasInbox: /inbox|صندوق|الرسائل/i.test(body) };
+    } catch (e) { return {}; }
+  })()`) || {};
+  deskLog(ch, 'main', 'test-verify', 'فيسبوك: صفحة=' + String(info.page || '؟') + ' | مربع الكتابة=' + (info.composer ? 'موجود' : 'مفيش') + ' | محتاج دخول=' + (info.needsLogin ? 'أيوه' : 'لأ'));
+  const okFb = !!info.composer && !info.needsLogin;
+  return { ok: okFb, page: info.page || '', composer: !!info.composer, error: okFb ? '' : 'مش قادر أفتح محادثة الصفحة' };
+});
+
 ipcMain.handle('channel:send', async (_e, payload) => {
   if (chanSending) return { ok: false, error: 'فيه إرسال شغال بالفعل' };
   const ch = String((payload && payload.channel) || '');
