@@ -4126,9 +4126,15 @@
         cnPoll = setInterval(async () => {
           try {
             const st = await desk.channelStatus({ channel: ch, senderId: 'main' });
+            // نعبّي خانة الاسم من الجلسة نفسها أول ما نعرفها
+            if (st && (st.name || st.handle || st.account)) {
+              const nmEl = $('cn-name');
+              const auto = String(st.name || st.handle || st.account || '').trim();
+              if (nmEl && auto && !String(nmEl.value || '').trim()) nmEl.value = auto;
+            }
             if (st && st.status === 'connected') {
               stopCnPoll();
-              const nm2 = (st.pages && st.pages[0]) || (st.handles && st.handles[0]) || st.account || '';
+              const nm2 = st.name || (st.pages && st.pages[0]) || (st.handles && st.handles[0]) || st.account || '';
               try { await api('/accounts/connect', { method: 'POST', body: { channel: ch, pageName: nm2 || 'حسابي', accountName: nm2 || 'حسابي' } }); } catch (e) { /* ignore */ }
               cnDone = true;
               const mm = $('modal-connect');
@@ -4176,7 +4182,9 @@
     cnPages = [];
     try {
       const pr = await api('/connect/pages?channel=' + encodeURIComponent(ch));
-      cnPages = (pr && ((pr.pages || []).concat(pr.igs || []))) || [];
+      cnPages = (ch === 'facebook' || ch === 'instagram') ? ((pr && ((pr.pages || []).concat(pr.igs || []))) || []) : [];
+      if (nm) { nm.removeAttribute('list'); }
+      if (nm && ch === 'whatsapp') { nm.placeholder = 'اسم الحساب أو الرقم (بيتقرا لوحده من واتساب)'; }
       if (nm && cnPages.length) {
         let dl = document.getElementById('cn-pages');
         if (!dl) { dl = document.createElement('datalist'); dl.id = 'cn-pages'; document.body.appendChild(dl); }
@@ -4347,7 +4355,16 @@
     const ok = $('cn-confirm');
     if (ok) ok.onclick = async () => {
       const nm = $('cn-name');
-      const name = String((nm && nm.value) || '').trim();
+      let name = String((nm && nm.value) || '').trim();
+      if (!name) {
+        // نقرا الاسم من الجلسة نفسها بدل ما نطلب من المستخدم يكتبه
+        try {
+          const d2 = window.amirppDesktop;
+          const st2 = (d2 && typeof d2.channelStatus === 'function') ? await d2.channelStatus({ channel: cnChannel, senderId: 'main' }) : null;
+          name = String((st2 && (st2.name || st2.handle || st2.account)) || '').trim();
+          if (name && nm) nm.value = name;
+        } catch (e) { /* ignore */ }
+      }
       if (!name) { toast(cnChannel === 'facebook' ? 'اكتب اسم الصفحة الأول' : 'اكتب اسم الحساب أو الرقم الأول', 'err'); return; }
       const hit = (cnPages || []).find((x) => String(x.name || '').trim() === name);
       ok.disabled = true;

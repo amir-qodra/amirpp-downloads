@@ -98,9 +98,21 @@ const PROBE = {
       const qr = document.querySelector('canvas, [data-ref], [data-testid="qrcode"]');
       let wid = '';
       try { wid = localStorage.getItem('last-wid') || localStorage.getItem('last-wid-md') || ''; } catch (e) { wid = ''; }
+      const phone = String(wid).split('@')[0].replace(/[^0-9]/g, '');
       const search = !!document.querySelector('[aria-label*="Search"], [data-testid="chat-list-search"], div[contenteditable="true"]');
       const loggedIn = !!(pane || wid || (appEl && search));
-      return { loggedIn: loggedIn, needsQr: !loggedIn && !!qr, signals: { pane: !!pane, app: !!appEl, wid: wid ? wid.slice(0, 40) : '', search: search, qr: !!qr }, title: (document.title || '').slice(0, 60), url: location.href };
+      // اسم الحساب من واجهة واتساب نفسها (مش بنطلبه من المستخدم)
+      let name = '';
+      try {
+        const labels = [...document.querySelectorAll('[aria-label]')].map((el) => String(el.getAttribute('aria-label') || '').trim());
+        const prof = labels.find((t) => t && t.length > 2 && t.length < 60 && /^(الملف الشخصي|الصورة الشخصية|الملف|Profile|Profile photo|My profile)/i.test(t));
+        if (prof) name = prof.replace(/^(الملف الشخصي|الصورة الشخصية|الملف|Profile photo|Profile|My profile)\s*[:：]?\s*/i, '').trim();
+        if (!name) {
+          const t = document.querySelector('header span[title], [data-testid="conversation-info-header"] span[title]');
+          if (t) name = String(t.getAttribute('title') || '').trim();
+        }
+      } catch (e) { /* ignore */ }
+      return { loggedIn: loggedIn, needsQr: !loggedIn && !!qr, name: name.slice(0, 60), phone: phone, signals: { pane: !!pane, app: !!appEl, wid: wid ? wid.slice(0, 40) : '', search: search, qr: !!qr }, title: (document.title || '').slice(0, 60), url: location.href };
     } catch (e) { return { loggedIn: false, needsQr: false, signals: {} }; }
   })()`,
 };

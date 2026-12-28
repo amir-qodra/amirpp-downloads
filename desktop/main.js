@@ -971,6 +971,12 @@ async function probeChannel(ch, senderId, opts) {
     if (!res.loggedIn && ss.connected) { status = 'connected'; }
     const patch = { status: status, lastCheck: new Date().toISOString() };
     if (res.title) patch.name = res.title;
+    if (ch === 'whatsapp') {
+      // اسم الحساب ورقمه من الجلسة نفسها
+      if (res.name) patch.name = String(res.name).slice(0, 60);
+      if (res.phone) patch.handle = '+' + String(res.phone);
+      if (!patch.name && res.phone) patch.name = '+' + String(res.phone);
+    }
     if (res.handles && res.handles.length) patch.handle = '@' + res.handles[0];
     if (res.pages && res.pages.length) patch.pages = res.pages.slice(0, 20);
     if (res.adAccounts && res.adAccounts.length) patch.adAccounts = res.adAccounts.slice(0, 20);

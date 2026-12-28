@@ -1026,13 +1026,14 @@ async function handleApi(request, env, url) {
     } catch (e) { list = []; }
     const ch = String(url.searchParams.get('channel') || 'facebook');
     const acc = await env.DB.prepare('SELECT status, page_id, page_name, account_name FROM ad_accounts WHERE user_id = ? AND channel = ?').bind(user.id, ch).first();
-    const pages = (list || []).map((x) => ({
+    // قايمة الصفحات بتاعة فيسبوك بس — واتساب بياخد رقم/اسم الحساب من جلسته، مش صفحات
+    const pages = ch === 'facebook' ? (list || []).map((x) => ({
       id: x.id,
       name: x.name,
       picture: x.picture || '',
       ig: x.ig || null,
-    }));
-    const igs = (list || []).filter((x) => x.ig && x.ig.id).map((x) => ({ id: x.ig.id, name: '@' + x.ig.username, picture: x.ig.picture || '', pageId: x.id }));
+    })) : [];
+    const igs = ch === 'instagram' ? (list || []).filter((x) => x.ig && x.ig.id).map((x) => ({ id: x.ig.id, name: '@' + x.ig.username, picture: x.ig.picture || '', pageId: x.id })) : [];
     return json({ pages, igs, account: acc || null });
   }
 
@@ -2526,11 +2527,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.45';
+const APP_VERSION = '1.0.46';
 const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
-const LATEST_VERSION = 'v1.0.45';
+const LATEST_VERSION = 'v1.0.46';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قايمة الصفحات بقت كاملة (بلف على الصفحة و«شوف الكل») ومن غير أي عنصر مش صفحة.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': ربط واتساب بيكمل لوحده (بيقرا اسم الحساب من الجلسة) وقايمة صفحات فيسبوك مابقتش تظهر في واتساب.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2540,8 +2541,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.45', apk: 'v1.0.0', portable: '1.0.45' };
+const FALLBACK_VERSION = { setup: '1.0.46', apk: 'v1.0.0', portable: '1.0.46' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.46.exe': 'setup',
   'Amir-Sender-Setup-1.0.45.exe': 'setup',
   'Amir-Sender-Setup-1.0.44.exe': 'setup',
   'Amir-Sender-Setup-1.0.43.exe': 'setup',
@@ -2918,8 +2920,8 @@ export default {
         url: '/dl/latest/Amir-Sender-Setup.exe',
         notes: rel.notes,
         mandatory: !!rel.force,
-        size: 80765922,
-        sizeMB: Math.round(80765922 / 1048576),
+        size: 80766376,
+        sizeMB: Math.round(80766376 / 1048576),
         stopsCampaigns: false,
         asar: asarMan ? { url: '/dl/latest/app.asar', size: asarMan.size, sizeMB: Math.max(1, Math.round(asarMan.size / 1048576)), sha256: asarMan.sha256 } : null,
         releasedAt: APP_RELEASED_AT,
@@ -2949,12 +2951,12 @@ export default {
         'version: ' + ver,
         'files:',
         '  - url: ' + fname,
-        '    sha512: ktlEEtHgB4n6HzgH90KD0V2MhfPFkyvVrL+u6n7OFEyWzbLBlw9ywf4wMrHgOW7S3u/WmcXnP3MTV4zSYTEUdw==',
-        '    size: 80765922',
-        '    blockMapSize: 85951',
+        '    sha512: w9Tw+PFqti2fJRevoI9O2ARcQnIidTaMLQw6mPO/uxkZFUdoU4+4bkyIO/3QPHynjcOv+gR0iH6SQf5iJuJ8cw==',
+        '    size: 80766376',
+        '    blockMapSize: 86027',
         'path: ' + fname,
-        'sha512: ktlEEtHgB4n6HzgH90KD0V2MhfPFkyvVrL+u6n7OFEyWzbLBlw9ywf4wMrHgOW7S3u/WmcXnP3MTV4zSYTEUdw==',
-        "releaseDate: '2026-12-28T07:44:00.000Z'",
+        'sha512: w9Tw+PFqti2fJRevoI9O2ARcQnIidTaMLQw6mPO/uxkZFUdoU4+4bkyIO/3QPHynjcOv+gR0iH6SQf5iJuJ8cw==',
+        "releaseDate: '2026-12-28T07:53:00.000Z'",
         '',
       ].join('\n');
       return new Response(yml, { headers: { 'content-type': 'text/yaml; charset=utf-8', 'cache-control': 'no-store' } });
