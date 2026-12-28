@@ -1032,7 +1032,17 @@ if (autoUpdater) {
   autoUpdater.autoInstallOnAppQuit = true;
   try { autoUpdater.setFeedURL({ provider: 'generic', url: APP_URL + '/updates' }); } catch { /* ignore */ }
   autoUpdater.on('update-available', (info) => updateStatus({ phase: 'available', version: (info && info.version) || '' }));
-  autoUpdater.on('download-progress', (pr) => updateStatus({ phase: 'download', pct: Math.round((pr && pr.percent) || 0) }));
+  autoUpdater.on('download-progress', (pr) => {
+    const pct = Math.round((pr && pr.percent) || 0);
+    const transferred = Math.round((pr && pr.transferred) || 0);
+    const total = Math.round((pr && pr.total) || 0);
+    updateStatus({ phase: 'download', pct: pct, transferred: transferred, total: total });
+    // نسجل الحجم الحقيقي اللي اتنزل عشان نقيس التحديث التفاضلي
+    if (!global.__updLogged || pct >= 100) {
+      global.__updLogged = true;
+      deskLog('update', 'main', 'progress', 'نزّل ' + (transferred / 1048576).toFixed(1) + ' ميجا من ' + (total / 1048576).toFixed(1) + ' ميجا (' + pct + '%)');
+    }
+  });
   autoUpdater.on('update-downloaded', () => {
     updateStatus({ phase: 'restart', pct: 100 });
     setTimeout(() => { try { autoUpdater.quitAndInstall(true, true); } catch { /* ignore */ } }, 900);
