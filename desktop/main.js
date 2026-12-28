@@ -918,7 +918,14 @@ function getChanWin(ch, senderId, show) {
       });
     } catch (e) { /* ignore */ }
   }
-  w.on('closed', () => chanWins.delete(key));
+  w.on('closed', () => {
+    chanWins.delete(key);
+    // نافذة واتساب واحدة: لما تتقفل نرجّع نافذة البرنامج
+    if (ch === 'whatsapp') {
+      try { if (win && !win.isDestroyed()) { win.show(); win.focus(); } } catch (e) { /* ignore */ }
+      try { if (win && !win.isDestroyed()) win.webContents.send('gateway:closed'); } catch (e) { /* ignore */ }
+    }
+  });
   chanWins.set(key, w);
   return w;
 }
@@ -1125,9 +1132,11 @@ ipcMain.handle('gateway:open', async (_e, payload) => {
   try {
     if (ch === 'whatsapp') {
       // واتساب: نافذة واحدة بس للربط والسحب (مفيش بوابة منفصلة فوقها)
-      waSingleWin(true);
-      deskLog(ch, 'main', 'gateway', 'فتح نافذة واتساب الواحدة (ربط + سحب)');
-      return { ok: true, channel: 'whatsapp', single: true };
+      const w1 = waSingleWin(true);
+      try { if (win && !win.isDestroyed()) win.hide(); } catch (e) { /* ignore */ }
+      const cnt = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible()).length;
+      deskLog(ch, 'main', 'gateway', 'فتحنا نافذة واتساب واحدة — نوافذ ظاهرة: ' + cnt);
+      return { ok: true, channel: 'whatsapp', single: true, windows: cnt };
     }
     openGateway(ch);
     deskLog(ch, 'main', 'gateway', 'فتح البوابة على ' + (GW_URL[ch] || '?'));
