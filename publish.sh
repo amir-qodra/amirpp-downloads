@@ -73,4 +73,4 @@ fi
 [ -n "$EXE" ] && upload "$EXE" setup "Amir-Sender-Setup-$VER.exe"
 [ -n "$ZIP" ] && upload "$ZIP" portable "Amir-Sender-Portable.zip"
 echo DONE
-bash ./kv-clean.sh 2 || true
+bash "$(dirname "$0")/kv-clean.sh" 2 || true
