@@ -2526,11 +2526,11 @@ const DEFAULT_DOWNLOAD = 'https://github.com/amir-qodra/amirpp-downloads/release
 const DEFAULT_APK = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Remote.apk';
 const DEFAULT_PORTABLE = 'https://github.com/amir-qodra/amirpp-downloads/releases/download/v1.0.0/AmirPP-Campaigns-Portable.zip';
 
-const APP_VERSION = '1.0.39';
-const APP_RELEASED_AT = '2026-12-28T06:20:00Z';
-const LATEST_VERSION = 'v1.0.39';
+const APP_VERSION = '1.0.40';
+const APP_RELEASED_AT = '2026-12-28T06:45:00Z';
+const LATEST_VERSION = 'v1.0.40';
 async function getRelease(env) {
-  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قراءة صفحاتك من جلسة البوابة، وإعادة فحص جلسات فيسبوك/انستجرام/واتساب عند الرجوع للبرنامج.' };
+  const def = { version: APP_VERSION, force: 0, notes: 'نسخة ' + APP_VERSION + ': قراءة قايمة صفحاتك أوتوماتيك من صفحة «الصفحات» (الاسم + الـ ID) بدل ما تكتبها بإيدك.' };
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app_release'").first();
     if (row && row.value) {
@@ -2540,8 +2540,9 @@ async function getRelease(env) {
   } catch (e) { /* ignore */ }
   return def;
 }
-const FALLBACK_VERSION = { setup: '1.0.39', apk: 'v1.0.0', portable: '1.0.39' };
+const FALLBACK_VERSION = { setup: '1.0.40', apk: 'v1.0.0', portable: '1.0.40' };
 const DL_FILES = {
+  'Amir-Sender-Setup-1.0.40.exe': 'setup',
   'Amir-Sender-Setup-1.0.39.exe': 'setup',
   'Amir-Sender-Setup-1.0.37.exe': 'setup',
   'Amir-Sender-Setup-1.0.36.exe': 'setup',

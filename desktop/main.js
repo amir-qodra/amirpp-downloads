@@ -1201,9 +1201,10 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
   const ch = String((payload && payload.channel) || 'facebook');
   const script = chan.PAGES_SCRIPT[ch];
   if (!script) return { ok: false, reason: 'read_failed', error: 'قناة مش مدعومة' };
+  // المصدر الأول: صفحة «الصفحات» بتاعة الحساب (فيها الاسم + الـ ID من لينك الصفحة)
   const urls = [
-    'https://business.facebook.com/latest/settings/pages',
     'https://www.facebook.com/pages/?category=your_pages',
+    'https://business.facebook.com/latest/settings/pages',
     'https://business.facebook.com/latest/pages',
   ];
   let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
@@ -1238,7 +1239,8 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
           chan.sleep(12000).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
         ]);
         const r = res || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
-        if (r.ok && r.pages && r.pages.length) {
+        const usable = !!(r.ok && Array.isArray(r.pages) && r.pages.some((p) => p && p.id));
+        if (usable) {
           deskLog(ch, 'main', 'pages', 'لقينا ' + r.pages.length + ' صفحة من ' + u);
           if (usingGateway && backUrl) { wc.loadURL(backUrl).catch(() => {}); }
           return r;

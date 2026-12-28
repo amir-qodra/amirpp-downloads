@@ -116,7 +116,9 @@ const PAGES_SCRIPT = {
       const login = document.querySelector('input[name="pass"], input#email');
       if (login) return { ok: false, reason: 'not_connected', error: 'مفيش جلسة مسجلة' };
       const pick = (href) => {
-        const h = href || '';
+        const h = String(href || '');
+        const bare = h.match(/^https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com\\/(\\d{8,25})\\/?(?:[?#]|$)/);
+        if (bare) return bare[1];
         return (h.match(/\\/pages\\/[^/]+\\/(\\d+)/) || [])[1]
           || (h.match(/profile\\.php\\?id=(\\d+)/) || [])[1]
           || (h.match(/asset_id=(\\d+)/) || [])[1]
@@ -132,10 +134,21 @@ const PAGES_SCRIPT = {
         seen[key] = 1;
         out.push({ id: id || '', name: n, picture: picture || '' });
       };
+      // المصدر الأول: صفحة facebook.com/pages/?category=your_pages (لينك الصفحة = /<id>)
+      const strictRe = /^(?:https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com)?\\/(\\d{8,25})\\/?(?:[?#]|$)/;
+      for (const a of [...document.querySelectorAll('a[href]')]) {
+        const sm = strictRe.exec(a.getAttribute('href') || '');
+        if (!sm) continue;
+        const nm = String(a.textContent || '').trim().split('\\n').map((x) => x.trim()).filter((x) => x.length > 1)[0] || '';
+        push(sm[1], nm || ('صفحة ' + sm[1]), '');
+        if (out.length >= 40) break;
+      }
+      if (out.length) return { ok: true, pages: out, url: location.href, via: 'pages' };
       const cleanName = (t) => String(t || '').split('\\n').map((x) => x.trim()).filter((x) => x && !/^\d{8,}$/.test(x) && x.length > 1)[0] || '';
       for (const a of [...document.querySelectorAll('a[href]')]) {
         const href = a.getAttribute('href') || '';
-        if (!/pages|profile\.php|asset_id/.test(href)) continue;
+        const barePage = /^https?:\\/\\/(?:www\\.|m\\.|web\\.)?facebook\\.com\\/\\d{8,25}\\/?(?:[?#]|$)/.test(href);
+        if (!barePage && !/pages|profile\.php|asset_id/.test(href)) continue;
         const id = pick(href);
         const holder = a.closest('div[role="listitem"], div[role="row"], li, tr, div') || a;
         const img = a.querySelector('img') || holder.querySelector('img');
@@ -153,6 +166,16 @@ const PAGES_SCRIPT = {
         const re = /asset_id=(\\d{8,20})/g;
         let m;
         while ((m = re.exec(html)) && out.length < 40) push(m[1], 'صفحة ' + m[1], '');
+      }
+      if (!out.length) {
+        // احتياطي: اللي جمعه اعتراض GraphQL (pagehook.js)
+        const hooked = Array.isArray(window.__amirPages) ? window.__amirPages : [];
+        for (const hp of hooked) {
+          if (!hp) continue;
+          push(String(hp.id || ''), String(hp.name || ''), String(hp.picture || ''));
+          if (out.length >= 40) break;
+        }
+        if (out.length) return { ok: true, pages: out, url: location.href, via: 'hook' };
       }
       if (!out.length) {
         const body = (document.body && document.body.innerText || '').toLowerCase();
