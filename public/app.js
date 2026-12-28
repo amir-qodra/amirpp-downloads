@@ -264,11 +264,40 @@
       const days = p.days ? (p.days + ' يوم') : '';
       b.innerHTML = '<span class="pp-ph">★</span><span><b>' + String(p.name || p.title || 'باقة') + '</b><small>' + [price, days].filter(Boolean).join(' · ') + '</small></span>';
       b.addEventListener('click', () => {
-        m.classList.add('hidden');
-        const sel = $('pay-package');
-        if (sel) { sel.value = p.id; }
-        const pm = $('modal-pay');
-        if (pm) pm.classList.remove('hidden');
+        const cur = planChipOf(state.user || {});
+        const curId = String(cur.planId || '');
+        const sameId = curId && String(p.id) === curId;
+        if (sameId) { toast('انت على الباقة دي بالفعل', 'ok'); return; }
+        // خطوة ترقية الاشتراك: من الباقة الحالية للباقة المختارة + الفرق
+        const curPlan = (plans || []).filter((x) => String(x.id) === curId)[0] || {};
+        const curPrice = Number(curPlan.discountPrice || curPlan.price || 0);
+        const newPrice = Number(p.discountPrice || p.price || 0);
+        const diff = newPrice - curPrice;
+        box.innerHTML = '';
+        const head = document.createElement('div');
+        head.innerHTML = '<div class="tiny muted" style="margin-bottom:6px">ترقية الاشتراك</div>' +
+          '<div style="font-weight:900;font-size:15px;color:#0f172a;margin-bottom:6px">من ' + esc(cur.label) + ' إلى ' + esc(String(p.name || p.title || p.id)) + '</div>' +
+          '<div class="tiny" style="color:#334155;line-height:1.9">السعر الجديد: <b>' + newPrice.toLocaleString('en-US') + ' ج.م</b>' +
+          (curPrice && diff > 0 ? ('<br>الفرق اللي هتدفعه: <b style="color:#b45309">' + diff.toLocaleString('en-US') + ' ج.م</b>') : '') + '</div>';
+        box.appendChild(head);
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'btn primary lg';
+        go.textContent = 'افتح الدفع';
+        go.onclick = () => {
+          m.classList.add('hidden');
+          const sel = $('pay-package');
+          if (sel) { sel.value = p.id; try { sel.dispatchEvent(new Event('change')); } catch (e) { /* ignore */ } }
+          const pm = $('modal-pay');
+          if (pm) pm.classList.remove('hidden');
+        };
+        box.appendChild(go);
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'btn ghost lg';
+        back.textContent = 'العودة للباقات';
+        back.onclick = () => openPlansModal();
+        box.appendChild(back);
       });
       box.appendChild(b);
     });
