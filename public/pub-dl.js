@@ -73,7 +73,54 @@
     a.remove();
   }
 
-  function start(url, name) {
+
+  /* حفظ على الديسك أول بأول (بدل تجميع الملف في الرام) */
+  function openSink(name) {
+    if (!window.showSaveFilePicker) return Promise.resolve(null);
+    try {
+      return window.showSaveFilePicker({ suggestedName: name }).then(function (h) { return h.createWritable(); }).catch(function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+
+  function startStream(url, name) {
+    if (running) return;
+    if (!window.fetch || !window.ReadableStream || !window.AbortController) { fallback(url); return; }
+    openSink(name).then(function (writable) {
+      if (!writable) { startBuffered(url, name); return; }
+      var ac = new AbortController();
+      ctrl = ac; running = true; t0 = Date.now(); got = 0; total = 0;
+      open(name);
+      fetch(url, { signal: ac.signal, credentials: 'same-origin' })
+        .then(function (r) {
+          if (!r.ok) throw new Error('http ' + r.status);
+          if (r.url && r.url.indexOf(location.origin) !== 0) { running = false; try { writable.abort(); } catch (e) {} fallback(url); return null; }
+          total = parseInt(r.headers.get('content-length') || r.headers.get('x-amirpp-size') || '0', 10) || 0;
+          var reader = r.body.getReader();
+          function pump() {
+            return reader.read().then(function (res) {
+              if (res.done) return writable.close();
+              got += res.value.length;
+              paint();
+              return writable.write(res.value).then(pump);
+            });
+          }
+          return pump().then(done);
+        })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') {
+            try { writable.abort(); } catch (e) {}
+            if (box) { pctEl.textContent = 'اتلغى'; metaEl.textContent = 'التحميل اتوقف'; noteEl.classList.add('hidden'); }
+            running = false;
+            return;
+          }
+          try { writable.abort(); } catch (e) {}
+          running = false;
+          startBuffered(url, name);
+        });
+    });
+  }
+
+  function startBuffered(url, name) {
     if (running) return;
     if (!window.fetch || !window.ReadableStream || !window.AbortController) { fallback(url); return; }
     var ac = new AbortController();
@@ -131,7 +178,7 @@
     if (a.getAttribute('data-noprogress') === '1') return;
     e.preventDefault();
     var name = a.getAttribute('download') || a.getAttribute('href').split('/').pop() || 'download';
-    start(a.getAttribute('href'), name);
+    startBuffered(a.getAttribute('href'), name);
   }, true);
 })();
 
