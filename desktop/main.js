@@ -639,23 +639,6 @@ function handleProtocolLink(raw) {
   setTimeout(() => openGateway(ch), 600);
 }
 
-if (process.defaultApp) {
-  if (process.argv.length >= 2) app.setAsDefaultProtocolClient('amirpp', process.execPath, [path.resolve(process.argv[1])]);
-} else {
-  app.setAsDefaultProtocolClient('amirpp');
-}
-
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on('second-instance', (_e, argv) => {
-    const link = (argv || []).find((a) => String(a).startsWith('amirpp://'));
-    if (link) handleProtocolLink(link);
-    else showWindow();
-  });
-}
-
 function brandIcon() {
   try { return nativeImage.createFromPath(path.join(__dirname, 'logo-badge.png')); } catch (e) { return null; }
 }
