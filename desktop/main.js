@@ -454,6 +454,8 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
   if (waTimer) return { ok: false, error: 'اقفل جسر الإرسال الأول (أوقف الربط) وبعدين ابدأ السحب' };
   const opts = payload || {};
   const deep = !!opts.deep;
+  const mode = String(opts.mode || 'all');
+  const wantGroups = Array.isArray(opts.groupIds) ? opts.groupIds.map(String) : [];
   const maxChats = Math.max(1, Math.min(Number(opts.maxChats) || 3000, 5000));
   scraping = true;
   try {
@@ -487,9 +489,76 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
       if (!stop) await sleep(500 + Math.random() * 400);
     }
 
+    const peopleAll = [...map.values()].filter((x) => x.kind !== 'group' && x.kind !== 'broadcast');
+    const pickedList = mode === 'saved'
+      ? peopleAll.filter((x) => waScan.isSavedName(x.name, x.phone))
+      : mode === 'unsaved'
+        ? peopleAll.filter((x) => !waScan.isSavedName(x.name, x.phone))
+        : peopleAll;
+
+    if (mode === 'list-groups') {
+      const groups = [...map.values()].filter((x) => x.kind === 'group').map((g) => ({ id: g.convId, name: g.name || '(بدون اسم)' }));
+      return { ok: true, groups, stats: waScan.summarize(map) };
+    }
+
+    if (mode === 'groups') {
+      const groups = [...map.values()].filter((x) => x.kind === 'group' && (!wantGroups.length || wantGroups.includes(x.convId)));
+      const members = [];
+      let gi = 0;
+      for (const g of groups) {
+        gi++;
+        const op = await waExec(waScan.OPEN_CHAT_SNIPPET(g.convId));
+        if (!op || !op.ok) continue;
+        await sleep(1200 + Math.random() * 600);
+        const info = await waExec(waScan.GROUP_INFO_SNIPPET);
+        if (!info || !info.ok) continue;
+        await sleep(1200);
+        const seen = new Set();
+        for (let r2 = 0; r2 < 15; r2++) {
+          const got = await waExec(waScan.READ_MEMBERS_SNIPPET);
+          if (!got || !got.ok) break;
+          for (const mm of (got.rows || [])) {
+            const key = (mm.phone || '') + '|' + (mm.name || '');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            members.push({ name: mm.name, phone: mm.phone, group: g.name || '' });
+          }
+          if (got.atEnd) break;
+          await sleep(600 + Math.random() * 400);
+        }
+        await waExec(waScan.CLOSE_PANEL_SNIPPET);
+        await sleep(500);
+        scrapeProgress({
+          phase: 'deep', done: gi, total: groups.length,
+          conversations: map.size, groups: groups.length,
+          people: members.length, withPhone: members.filter((x) => x.phone).length,
+        });
+      }
+      const gNotes = waScan.membersToNotes(members);
+      const gStats = {
+        conversations: map.size,
+        groups: groups.length,
+        people: members.length,
+        withPhone: members.filter((x) => x.phone).length,
+        hidden: members.filter((x) => !x.phone).length,
+        phoneRatio: members.length ? Math.round((members.filter((x) => x.phone).length / members.length) * 100) : 0,
+        rounds,
+      };
+      let gAdded = 0;
+      for (let i = 0; i < gNotes.length; i += 150) {
+        const chunk = gNotes.slice(i, i + 150);
+        const res = await apiPost('/api/notes/import', { notes: chunk });
+        if (res && res.data) gAdded += Number(res.data.added || 0);
+        scrapeProgress(Object.assign({ phase: 'import', done: Math.min(i + 150, gNotes.length), total: gNotes.length }, gStats));
+      }
+      scrapeProgress(Object.assign({ phase: 'done', added: gAdded }, gStats));
+      notify('سحب أرقام الجروبات خلص', 'قريت ' + groups.length + ' جروب — ' + gStats.withPhone + ' رقم من ' + members.length + ' عضو');
+      return { ok: true, stats: gStats, added: gAdded, notes: gNotes };
+    }
+
     const deepData = {};
     if (deep) {
-      const targets = [...map.values()].filter((x) => x.kind !== 'group' && x.kind !== 'broadcast').slice(0, maxChats);
+      const targets = pickedList.slice(0, maxChats);
       let i = 0;
       for (const t of targets) {
         i++;
@@ -520,7 +589,8 @@ ipcMain.handle('wa:scrape', async (_e, payload) => {
       }
     }
 
-    const notes = waScan.toNotes(map, { deep: deepData, includeHidden: false });
+    const pickedMap = (mode === 'saved' || mode === 'unsaved') ? new Map(pickedList.map((x) => [x.convId, x])) : map;
+    const notes = waScan.toNotes(pickedMap, { deep: deepData, includeHidden: false });
     const stats = waScan.summarize(map, { rounds, stop });
     let added = 0;
     for (let i = 0; i < notes.length; i += 150) {

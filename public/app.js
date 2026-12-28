@@ -993,10 +993,52 @@
     bar.style.width = Math.max(2, Math.min(100, pct)) + '%';
     if (p.phase === 'wait-login') st.textContent = 'مستني واتساب يفتح — امسح كود QR لو ظهر';
     else if (p.phase === 'list') st.textContent = 'بيلف على القايمة — ' + (p.conversations || 0) + ' محادثة، ' + (p.withPhone || 0) + ' رقم ظاهر';
+    else if (p.phase === 'deep' && p.groups) st.textContent = 'بيقرأ أعضاء الجروبات — ' + (p.done || 0) + ' / ' + (p.total || 0) + ' (' + (p.withPhone || 0) + ' رقم)';
     else if (p.phase === 'deep') st.textContent = 'بيقرأ المحادثات — ' + (p.done || 0) + ' / ' + (p.total || 0);
     else if (p.phase === 'import') st.textContent = 'بيحفظ في حسابك — ' + (p.done || 0) + ' / ' + (p.total || 0);
     else if (p.phase === 'done') st.textContent = 'خلص السحب — اتضاف ' + (p.added || 0) + ' عميل';
     renderWaStats(p);
+  }
+
+  function currentWaMode() {
+    const el2 = document.querySelector('input[name="wa-src"]:checked');
+    return el2 ? el2.value : 'all';
+  }
+
+  function selectedGroupIds() {
+    return [...document.querySelectorAll('#wa-groups-list input[type="checkbox"]:checked')].map((x) => x.value);
+  }
+
+  function renderGroups(list) {
+    const box = $('wa-groups-list');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!list || !list.length) { box.innerHTML = '<div class="tiny muted">مفيش جروبات ظاهرة في واتساب.</div>'; return; }
+    list.forEach((g) => {
+      const lab = el('label');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.value = g.id;
+      cb.checked = true;
+      lab.append(cb, el('span', '', g.name));
+      box.appendChild(lab);
+    });
+  }
+
+  async function loadWaGroups() {
+    const d = waDesktop();
+    const st = $('wa-groups-state');
+    if (!d) { toast('ده بيشتغل من نسخة الويندوز بس', 'err'); return; }
+    if (st) st.textContent = 'بيقرأ القايمة…';
+    try {
+      const senderId = (state.senders && state.senders[0] && state.senders[0].id) || 'default';
+      const res = await d.scrapeWhatsApp({ mode: 'list-groups', senderId });
+      if (!res || !res.ok) { if (st) st.textContent = (res && res.error) || 'مش قادر أقرأ الجروبات'; return; }
+      renderGroups(res.groups || []);
+      if (st) st.textContent = (res.groups || []).length + ' جروب — اختار اللي عايزه';
+    } catch (e) {
+      if (st) st.textContent = 'خطأ: ' + e.message;
+    }
   }
 
   async function runWaScan(opts) {
@@ -1012,7 +1054,10 @@
     if (typeof d.onScrapeProgress === 'function') off = d.onScrapeProgress(renderWaProgress);
     try {
       const senderId = (state.senders && state.senders[0] && state.senders[0].id) || 'default';
-      const res = await d.scrapeWhatsApp({ deep: !!(opts && opts.deep), senderId });
+      const mode = (opts && opts.mode) || currentWaMode();
+      const groupIds = mode === 'groups' ? selectedGroupIds() : [];
+      if (mode === 'groups' && !groupIds.length) { toast('اختار جروب واحد على الأقل', 'err'); return; }
+      const res = await d.scrapeWhatsApp({ deep: !!(opts && opts.deep), mode, groupIds, senderId });
       if (!res || !res.ok) {
         const msg = (res && res.error) || 'السحب وقف';
         toast(msg, 'err');
@@ -2080,6 +2125,18 @@
     if (waExp) waExp.addEventListener('click', exportClientsCsv);
     const waUse = $('wa-use');
     if (waUse) waUse.addEventListener('click', useWaInCampaign);
+    const waSrc = $('wa-src');
+    if (waSrc) {
+      const syncChips = () => {
+        [...waSrc.querySelectorAll('.wa-chip')].forEach((c) => c.classList.toggle('on', !!c.querySelector('input:checked')));
+        const gb = $('wa-groups-box');
+        if (gb) gb.classList.toggle('hidden', currentWaMode() !== 'groups');
+      };
+      waSrc.addEventListener('change', syncChips);
+      syncChips();
+    }
+    const waGroupsLoad = $('wa-groups-load');
+    if (waGroupsLoad) waGroupsLoad.addEventListener('click', loadWaGroups);
     // سحب وإفلات الصور والفيديو
     const dz = $('drop-overlay');
     let dragDepth = 0;

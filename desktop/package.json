@@ -1,7 +1,7 @@
 {
   "name": "amirpp-campaigns",
   "productName": "Amir++ Sender",
-  "version": "1.0.36",
+  "version": "1.0.37",
   "description": "Amir++ Sender desktop app",
   "main": "main.js",
   "author": "Amir++ Sender",

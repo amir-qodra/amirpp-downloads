@@ -208,6 +208,87 @@ function toCsv(notes) {
   return '\ufeff' + lines.join('\r\n');
 }
 
+
+// هل الاسم محفوظ عند المستخدم؟ (اسم فيه حروف = محفوظ، أرقام بس = غير محفوظ)
+function isSavedName(name, phone) {
+  const n = String(name || '').trim();
+  if (!n) return false;
+  const nDigits = n.replace(/[^0-9]/g, '');
+  if (!nDigits) return true;
+  const pDigits = String(phone || '').replace(/[^0-9]/g, '');
+  if (pDigits && nDigits === pDigits) return false;
+  // اسم فيه حروف + أرقام (زي "أحمد 0100…") يعتبر محفوظ
+  return /[A-Za-z\u0600-\u06FF]/.test(n);
+}
+
+// فتح لوحة معلومات المجموعة
+const GROUP_INFO_SNIPPET = `(() => {
+  const header = document.querySelector('#main header') || document.querySelector('header');
+  if (!header) return { ok: false, reason: 'no-header' };
+  const titleEl = header.querySelector('span[title]');
+  const title = titleEl ? titleEl.getAttribute('title') : '';
+  const btn = header.querySelector('[data-icon="info"], [title="معلومات المجموعة"], [title="Group info"], [aria-label="معلومات المجموعة"], [aria-label="Group info"]');
+  if (btn) { (btn.closest('div[role="button"]') || btn).click(); return { ok: true, title }; }
+  if (titleEl) { (titleEl.closest('div[role="button"]') || titleEl).click(); return { ok: true, title, viaTitle: true }; }
+  return { ok: false, reason: 'no-info-btn', title };
+})()`;
+
+// قراءة أعضاء المجموعة من لوحة المعلومات (بتمرير لتحميل الباقي)
+const READ_MEMBERS_SNIPPET = `(() => {
+  const cands = [
+    document.querySelector('[data-testid="group-info-drawer"]'),
+    document.querySelector('div[role="dialog"]'),
+    document.querySelector('#app .two'),
+    document.querySelector('#app > div > div > div:nth-child(3)'),
+    document.querySelector('#app > div > div > div:nth-child(2)')
+  ].filter(Boolean);
+  let panel = null;
+  for (const c of cands) {
+    const t = String(c.innerText || '');
+    if (/الأعضاء|members|المشاركين|participants/i.test(t)) { panel = c; break; }
+  }
+  if (!panel) return { ok: false, reason: 'no-panel' };
+  const rows = [...panel.querySelectorAll('[role="listitem"], [data-testid="cell-frame-container"]')];
+  const out = [];
+  for (const r of rows) {
+    const t = r.querySelector('span[title]');
+    const txt = String(r.innerText || '');
+    const name = (t ? t.getAttribute('title') : (txt.split('\\n')[0] || '')).trim();
+    const m = txt.match(/\\+?\\d[\\d\\s\\-()]{7,17}\\d/);
+    const phone = m ? m[0].replace(/[^0-9]/g, '') : '';
+    if (name) out.push({ name, phone });
+  }
+  const scroller = panel.querySelector('div[style*="overflow"]') || panel;
+  const before = scroller.scrollTop;
+  scroller.scrollTop = before + Math.max(scroller.clientHeight, 300);
+  const atEnd = scroller.scrollTop === before;
+  return { ok: true, rows: out, atEnd };
+})()`;
+
+function membersToNotes(members) {
+  const out = [];
+  const seen = new Set();
+  for (const m of members || []) {
+    const phone = String((m && m.phone) || '').replace(/[^0-9]/g, '');
+    const name = String((m && m.name) || '').trim();
+    const key = phone || ('g:' + name.toLowerCase());
+    if (!name && !phone) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      name: name || phone,
+      handle: phone || ('wa:' + name.toLowerCase().replace(/\s+/g, '-')),
+      phone,
+      channel: 'whatsapp',
+      lastMessage: '',
+      lastAt: new Date().toISOString(),
+      source: 'whatsapp_group',
+      group: String((m && m.group) || ''),
+    });
+  }
+  return out;
+}
+
 module.exports = {
   ROUND_SNIPPET,
   OPEN_CHAT_SNIPPET,
@@ -222,4 +303,8 @@ module.exports = {
   summarize,
   toNotes,
   toCsv,
+  isSavedName,
+  GROUP_INFO_SNIPPET,
+  READ_MEMBERS_SNIPPET,
+  membersToNotes,
 };

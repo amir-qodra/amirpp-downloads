@@ -276,6 +276,19 @@
       <span class="pill" id="wa-state">بيتحقق…</span>
     </div>
     <p class="tiny muted">بيسحب كل محادثاتك من واتساب ويب — الرقم والاسم وآخر رسالة وعدد الرسايل — ويحفظهم هنا. قراءة فقط: مفيش أي إرسال، وفيه تأخير بين كل محادثة والتانية.</p>
+    <div class="wa-src row gap wrap" id="wa-src">
+      <label class="wa-chip"><input type="radio" name="wa-src" value="all" checked> <span>الكل</span></label>
+      <label class="wa-chip"><input type="radio" name="wa-src" value="unsaved"> <span>غير المسجلة بس</span></label>
+      <label class="wa-chip"><input type="radio" name="wa-src" value="saved"> <span>المسجلة بس</span></label>
+      <label class="wa-chip"><input type="radio" name="wa-src" value="groups"> <span>أرقام من الجروبات</span></label>
+    </div>
+    <div id="wa-groups-box" class="hidden">
+      <div class="row gap wrap" style="margin-bottom:8px">
+        <button class="btn small ghost" id="wa-groups-load">اعرض جروباتي</button>
+        <span class="tiny muted" id="wa-groups-state"></span>
+      </div>
+      <div id="wa-groups-list" class="wa-groups"></div>
+    </div>
     <div class="row gap wrap">
       <button class="btn small primary" id="wa-scan-fast">سحب سريع (القايمة)</button>
       <button class="btn small" id="wa-scan-deep">سحب كامل + عدد الرسايل</button>
