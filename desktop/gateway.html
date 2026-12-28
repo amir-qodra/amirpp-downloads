@@ -1,0 +1,38 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>بوابة الربط — Amir++ Sender</title>
+<style>
+  html,body{margin:0;height:100%;font-family:"Segoe UI",Tahoma,sans-serif;background:#0f172a;color:#e2e8f0}
+  #bar{display:flex;gap:8px;align-items:center;padding:10px 12px;height:44px;box-sizing:content-box;background:#0f172a;border-bottom:1px solid #1e293b}
+  button{font:inherit;font-weight:700;font-size:13px;padding:8px 14px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;cursor:pointer}
+  button.on{background:#22c55e;border-color:#22c55e;color:#06210f}
+  #st{margin-inline-start:auto;font-size:12px;color:#94a3b8}
+  #hint{padding:4px 14px 8px;font-size:11px;color:#94a3b8;background:#0f172a}
+</style></head><body>
+<div id="bar">
+  <button data-ch="facebook" class="on">فيسبوك</button>
+  <button data-ch="instagram">إنستجرام</button>
+  <button data-ch="whatsapp">واتساب</button>
+  <span id="st">…</span>
+</div>
+<div id="hint">سجّل الدخول هنا جوه البوابة، والجلسة بتتحفظ جوه البرنامج. البوابة دي هي اللي البرنامج بيستخدمها في الإرسال.</div>
+<script>
+  const st = document.getElementById('st');
+  const btns = [...document.querySelectorAll('button[data-ch]')];
+  function setOn(ch){ btns.forEach(b=>b.classList.toggle('on', b.dataset.ch===ch)); }
+  async function pick(ch){
+    setOn(ch);
+    st.textContent = 'بفتح…';
+    try { await window.amirppDesktop.gatewayTab({ channel: ch }); } catch(e) {}
+    setTimeout(poll, 2500);
+  }
+  btns.forEach(b=> b.addEventListener('click', ()=> pick(b.dataset.ch)));
+  async function poll(){
+    const on = btns.find(b=>b.classList.contains('on'));
+    const ch = on ? on.dataset.ch : 'facebook';
+    try {
+      const s = await window.amirppDesktop.gatewayStatus({ channel: ch });
+      st.textContent = s && s.status === 'connected' ? 'متصل ✅' : (s && s.status === 'needs_qr' ? 'امسح الكود' : 'محتاج دخول');
+    } catch(e) { st.textContent = ''; }
+  }
+  setInterval(poll, 5000); setTimeout(poll, 2000);
+</script></body></html>
