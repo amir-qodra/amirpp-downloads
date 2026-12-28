@@ -779,8 +779,15 @@ function openGateway(ch) {
 }
 
 ipcMain.handle('gateway:open', async (_e, payload) => {
-  openGateway(String((payload && payload.channel) || 'facebook'));
-  return { ok: true, channel: gatewayCh };
+  const ch = String((payload && payload.channel) || 'facebook');
+  try {
+    openGateway(ch);
+    deskLog(ch, 'main', 'gateway', 'فتح البوابة على ' + (GW_URL[ch] || '?'));
+    return { ok: true, channel: gatewayCh };
+  } catch (err) {
+    deskLog(ch, 'main', 'fail', 'بوابة الربط فشلت: ' + String((err && err.message) || err) + ' | ' + String((err && err.stack) || '').slice(0, 300));
+    return { ok: false, error: String((err && err.message) || err) };
+  }
 });
 
 ipcMain.handle('gateway:tab', async (_e, payload) => {
