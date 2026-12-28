@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           cd desktop
-          for f in main.js preload.js wa-scan.js channels.js; do node --check "$f"; done
+          for f in main.js preload.js wa-scan.js wa-store.js channels.js pagehook.js; do node --check "$f"; done
 
       - name: Verify packaged resources
         shell: bash
@@ -34,6 +34,8 @@ jobs:
           test -f "$R/app-update.yml" || { echo "MISSING app-update.yml"; exit 1; }
           cat "$R/app-update.yml"
           ls desktop/dist/*.blockmap || { echo "MISSING blockmap"; exit 1; }
+          # فحص محتوى الباكدج: كل require لملف محلي لازم يكون متضمّن
+          python pack-verify.py "$R/app.asar"
 
       - uses: actions/upload-artifact@v4
         with:

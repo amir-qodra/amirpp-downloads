@@ -1,7 +1,7 @@
 {
   "name": "amirpp-campaigns",
   "productName": "Amir++ Sender",
-  "version": "1.0.40",
+  "version": "1.0.41",
   "description": "Amir++ Sender desktop app",
   "main": "main.js",
   "author": "Amir++ Sender",
@@ -30,7 +30,8 @@
       "channels.js",
       "gateway.html",
       "logo-badge.png",
-      "pagehook.js"
+      "pagehook.js",
+      "wa-store.js"
     ],
     "win": {
       "target": [
