@@ -142,11 +142,14 @@ function apiGet(pathname) {
   });
 }
 
+let authToken = '';
+function setAuthToken(t) { authToken = String(t || ''); }
 function apiPost(pathname, payload) {
   return new Promise((resolve) => {
     try {
       const req = net.request({ url: APP_URL + pathname, method: 'POST', session: session.defaultSession });
       req.setHeader('content-type', 'application/json');
+      if (authToken) req.setHeader('authorization', 'Bearer ' + authToken);
       let body = '';
       req.on('response', (res) => {
         res.on('data', (c) => (body += c.toString()));
@@ -646,6 +649,11 @@ function chanKey(ch, senderId) { return ch + ':' + (senderId || 'main'); }
 
 function deskLog(channel, senderId, action, detail) {
   const row = { channel: channel, senderId: senderId || '', action: action, detail: String(detail || '').slice(0, 300), at: new Date().toISOString() };
+  // نسخة محلية دايمًا (بتشتغل حتى لو الجلسة مش متصلة)
+  try {
+    const line = row.at + ' | ' + row.channel + ' | ' + row.action + ' | ' + row.detail + '\n';
+    fs.appendFileSync(path.join(app.getPath('userData'), 'desk.log'), line);
+  } catch (e) { /* ignore */ }
   try { apiPost('/api/desk/log', row).catch(() => {}); } catch { /* ignore */ }
   try { if (win && !win.isDestroyed()) win.webContents.send('channel:log', row); } catch { /* ignore */ }
   return row;
@@ -937,6 +945,11 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
   } finally {
     try { if (win && !win.isDestroyed()) win.close(); } catch (e) { /* ignore */ }
   }
+});
+
+ipcMain.handle('auth:set', async (_e, payload) => {
+  setAuthToken(payload && payload.token);
+  return { ok: true };
 });
 
 ipcMain.handle('desk:log', async (_e, payload) => {

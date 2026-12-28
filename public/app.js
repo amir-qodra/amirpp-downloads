@@ -117,6 +117,7 @@
       const timer = setTimeout(() => ctl.abort(), 15000);
       let tok = '';
       try { tok = localStorage.getItem('amirpp_token') || ''; } catch (e) { tok = ''; }
+      try { if (tok && window.amirppDesktop && window.amirppDesktop.setAuth) window.amirppDesktop.setAuth({ token: tok }); } catch (e) { /* ignore */ }
       res = await fetch('/api' + path, {
         credentials: 'same-origin',
         headers: Object.assign(opts.body ? { 'content-type': 'application/json' } : {}, tok ? { authorization: 'Bearer ' + tok } : {}),

@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('amirppDesktop', {
   gatewayClose: () => ipcRenderer.invoke('gateway:close'),
   onGatewayClosed: (cb) => { ipcRenderer.removeAllListeners('gateway:closed'); ipcRenderer.on('gateway:closed', () => cb && cb()); },
   deskLog: (payload) => ipcRenderer.invoke('desk:log', payload),
+  setAuth: (payload) => ipcRenderer.invoke('auth:set', payload),
   pagesScan: (payload) => ipcRenderer.invoke('pages:scan', payload),
   campaignKick: (payload) => ipcRenderer.invoke('campaign:kick', payload),
   channelList: () => ipcRenderer.invoke('channel:list'),
