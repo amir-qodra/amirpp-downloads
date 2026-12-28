@@ -1208,64 +1208,60 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
     'https://business.facebook.com/latest/pages',
   ];
   let last = { ok: false, reason: 'read_failed', error: 'مش لاقي صفحات' };
-  // 1) الأفضل: نستخدم نافذة البوابة نفسها (جلسة دافئة ومسجل دخول فعلًا)
-  const usingGateway = !!(gatewayView && !gatewayView.webContents.isDestroyed() && gatewayCh === ch);
-  let win = null;
-  let wc = null;
-  try {
-    if (usingGateway) {
-      wc = gatewayView.webContents;
-      deskLog(ch, 'main', 'pages-step', 'بنقرا من نافذة البوابة نفسها');
-    } else {
-      const pw = probeWin(ch);
-      win = pw;
-      wc = pw.webContents;
-      deskLog(ch, 'main', 'pages-step', 'مفيش بوابة — بنستخدم نافذة مخفية بنفس الجلسة + اعتراض GraphQL');
-    }
-    const backUrl = usingGateway ? (wc.getURL() || '') : '';
-    for (const u of urls) {
-      try {
-        deskLog(ch, 'main', 'pages-step', 'بنفتح ' + u);
-        await Promise.race([wc.loadURL(u).catch(() => null), chan.sleep(15000)]);
-        await chan.sleep(9000);
-        // استنى لحد ما الاعتراض يجمع صفحات من GraphQL (أو نخلص مدة الانتظار)
-        for (let i = 0; i < 4; i++) {
-          const n = await wc.executeJavaScript('(window.__amirPages||[]).length', true).catch(() => 0);
-          if (n && n > 0) { deskLog(ch, 'main', 'pages-step', 'اعتراض GraphQL جمع ' + n + ' صفحة'); break; }
-          await chan.sleep(2500);
-        }
-        const res = await Promise.race([
-          wc.executeJavaScript(script, true),
-          chan.sleep(12000).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
-        ]);
-        const r = res || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
-        const usable = !!(r.ok && Array.isArray(r.pages) && r.pages.some((p) => p && p.id));
-        if (usable) {
-          deskLog(ch, 'main', 'pages', 'لقينا ' + r.pages.length + ' صفحة من ' + u);
-          if (usingGateway && backUrl) { wc.loadURL(backUrl).catch(() => {}); }
-          return r;
-        }
-        last = r;
-        const dbg = r.debug || {};
-        deskLog(ch, 'main', 'pages-fail', u + ' → ' + (r.reason || '؟') + ': ' + String(r.error || '').slice(0, 120) + ' | عنوان=' + String(dbg.title || '').slice(0, 60) + ' | hook=' + String(dbg.hook || 0) + ' | rows=' + String(dbg.rows || 0));
-        if (dbg.links && dbg.links.length) {
-          deskLog(ch, 'main', 'pages-debug', 'أول لينكات في الصفحة: ' + dbg.links.slice(0, 8).map((l) => '[' + String(l.t || '').slice(0, 18) + '→' + String(l.h || '').slice(0, 40) + ']').join(' '));
-        }
-        if (dbg.hookSample && dbg.hookSample.length) deskLog(ch, 'main', 'pages-debug', 'عيّنة من الاعتراض: ' + dbg.hookSample.join(' , '));
-      } catch (e) {
-        last = { ok: false, reason: 'read_failed', error: String((e && e.message) || e).slice(0, 160) };
-        deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + u + ': ' + last.error);
+  // نافذة مستقلة تمامًا لكل محاولة قراءة: مش بوابة واتساب ولا نافذة الفحص المشتركة
+  const mkScanWin = () => {
+    const w = new BrowserWindow({
+      show: false,
+      width: 1200,
+      height: 900,
+      webPreferences: {
+        partition: 'persist:' + ch + '-main',
+        preload: path.join(__dirname, 'pagehook.js'),
+        contextIsolation: false,
+        nodeIntegration: false,
+      },
+    });
+    try { w.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+    return w;
+  };
+  const safeExec = async (wc, code, ms) => {
+    if (!wc || wc.isDestroyed()) return { ok: false, reason: 'destroyed', error: 'النافذة اتقفلت' };
+    return await Promise.race([
+      wc.executeJavaScript(code, true).catch((e) => ({ ok: false, reason: 'destroyed', error: String((e && e.message) || e) })),
+      chan.sleep(ms).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
+    ]);
+  };
+  for (const u of urls) {
+    let w = null;
+    try {
+      w = mkScanWin();
+      deskLog(ch, 'main', 'pages-step', 'نافذة مستقلة لقراءة الصفحات: ' + u);
+      await Promise.race([w.loadURL(u).catch(() => null), chan.sleep(15000)]);
+      await chan.sleep(7000);
+      let r = await safeExec(w.webContents, script, 20000);
+      if (r && r.reason === 'destroyed') {
+        deskLog(ch, 'main', 'pages-step', 'النافذة اتقفلت — بنعيد المحاولة بنافذة جديدة');
+        try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) { /* ignore */ }
+        w = mkScanWin();
+        await Promise.race([w.loadURL(u).catch(() => null), chan.sleep(15000)]);
+        await chan.sleep(7000);
+        r = await safeExec(w.webContents, script, 20000);
       }
+      const usable = !!(r && r.ok && Array.isArray(r.pages) && r.pages.some((p) => p && p.id));
+      if (usable) {
+        deskLog(ch, 'main', 'pages', 'لقينا ' + r.pages.length + ' صفحة من ' + u + (r.via ? ' (' + r.via + ')' : ''));
+        return r;
+      }
+      last = r || { ok: false, reason: 'read_failed', error: 'رد فاضي' };
+      deskLog(ch, 'main', 'pages-fail', u + ' → ' + (last.reason || '؟') + ': ' + String(last.error || '').slice(0, 120));
+    } catch (e) {
+      last = { ok: false, reason: 'read_failed', error: String((e && e.message) || e).slice(0, 160) };
+      deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + u + ': ' + last.error);
+    } finally {
+      try { if (w && !w.isDestroyed()) w.destroy(); } catch (e) { /* ignore */ }
     }
-    if (usingGateway && backUrl) { wc.loadURL(backUrl).catch(() => {}); }
-    return last;
-  } catch (e) {
-    const msg = String((e && e.message) || e).slice(0, 200);
-    deskLog(ch, 'main', 'pages-fail', 'قراءة الصفحات فشلت: ' + msg);
-    return { ok: false, reason: 'read_failed', error: msg };
-  } finally {
-    try { if (win && !win.isDestroyed()) win.close(); } catch (e) { /* ignore */ }
   }
+  return last;
 });
 
 ipcMain.handle('desk:log', async (_e, payload) => {
