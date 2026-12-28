@@ -22,15 +22,65 @@ const PROBE = {
   facebook: `(() => {
     try {
       const login = document.querySelector('input[name="pass"], input#email');
-      const title = (document.title || '').trim();
-      const links = [...document.querySelectorAll('a[href*="profile.php?id="], a[href*="/pages/"]')]
-        .map((a) => (a.textContent || '').trim()).filter((t) => t && t.length < 60);
-      const ads = [...document.querySelectorAll('a[href*="act="], a[href*="/adaccount/"]')]
-        .map((a) => ((a.getAttribute('href') || '').match(/act=(\d+)/) || [])[1] || (a.textContent || '').trim())
-        .filter(Boolean);
-      const biz = (document.querySelector('[aria-label*="Business"], [data-testid*="biz"]') || {}).textContent || '';
-      return { loggedIn: !login && !!document.querySelector('[role="navigation"], [aria-label]'), title, biz: (biz || '').trim().slice(0, 80), pages: [...new Set(links)].slice(0, 30), adAccounts: [...new Set(ads)].slice(0, 20) };
-    } catch (e) { return { loggedIn: false, title: '', pages: [] }; }
+      const dbg = { url: location.href, title: (document.title || '').slice(0, 80), links: [], rows: 0, hook: 0, hookSample: [] };
+      const hooked = Array.isArray(window.__amirPages) ? window.__amirPages : [];
+      dbg.hook = hooked.length;
+      dbg.hookSample = hooked.slice(0, 3).map((p) => p.name + ':' + p.id);
+      if (login) return { ok: false, reason: 'not_connected', error: 'مفيش جلسة مسجلة', debug: dbg };
+      const NAV = ['الحسابات', 'الصفحات الإخبارية', 'الصفحات', 'الإعدادات', 'المستخدمون', 'الأشخاص', 'الأدوار', 'مصادر البيانات', 'الحسابات الإعلانية', 'الكتالوجات', 'البكسل', 'التطبيقات', 'accounts', 'news pages', 'pages', 'settings', 'people', 'users', 'ad accounts', 'catalogs', 'pixel', 'apps', 'business settings', 'overview', 'نظرة عامة', 'الأمان', 'الفوترة', 'المدفوعات', 'طلبات الوصول'];
+      const badName = (n) => {
+        const t = String(n || '').trim().toLowerCase();
+        if (!t || t.length < 2 || t.length > 70) return true;
+        if (/^\d+$/.test(t)) return true;
+        return NAV.some((x) => t === String(x).toLowerCase());
+      };
+      const pick = (href) => {
+        const h = href || '';
+        return (h.match(/\/pages\/[^/]+\/(\d{8,25})/) || [])[1]
+          || (h.match(/profile\.php\?id=(\d{8,25})/) || [])[1]
+          || (h.match(/asset_id=(\d{8,25})/) || [])[1]
+          || (h.match(/page_id=(\d{8,25})/) || [])[1] || '';
+      };
+      const out = [];
+      const seen = {};
+      const push = (id, name, picture) => {
+        const n = String(name || '').trim().slice(0, 80);
+        if (!n || badName(n)) return;
+        const key = id || n;
+        if (seen[key]) return;
+        seen[key] = 1;
+        out.push({ id: id || '', name: n, picture: picture || '' });
+      };
+      for (const p of hooked) push(p.id, p.name, p.picture || '');
+      const cleanName = (t) => String(t || '').split('\n').map((x) => x.trim()).filter((x) => x && !/^\d{6,}$/.test(x) && x.length > 1 && !badName(x))[0] || '';
+      const all = [...document.querySelectorAll('a[href]')];
+      dbg.links = all.slice(0, 25).map((a) => ({ t: (a.textContent || '').trim().slice(0, 40), h: (a.getAttribute('href') || '').slice(0, 90) }));
+      for (const a of all) {
+        const href = a.getAttribute('href') || '';
+        if (!/pages|profile\.php|asset_id|page_id/.test(href)) continue;
+        const id = pick(href);
+        const holder = a.closest('div[role="listitem"], div[role="row"], li, tr') || a.parentElement || a;
+        const img = a.querySelector('img') || holder.querySelector('img');
+        let name = cleanName(a.textContent) || cleanName(a.getAttribute('aria-label')) || cleanName(img && img.getAttribute('alt'));
+        if (!name) name = cleanName(holder.innerText);
+        if (!name && id) name = 'صفحة ' + id;
+        push(id, name, (img && img.src) || '');
+        if (out.length >= 60) break;
+      }
+      dbg.rows = out.length;
+      if (!out.length) {
+        const html = document.documentElement ? document.documentElement.innerHTML : '';
+        const re = /asset_id=(\d{8,20})/g;
+        let m;
+        while ((m = re.exec(html)) && out.length < 60) push(m[1], 'صفحة ' + m[1], '');
+      }
+      if (!out.length) {
+        const body = (document.body && document.body.innerText || '').toLowerCase();
+        const perm = /permission|صلاحي|not available|مش مسموح|access denied|مفيش وصول/.test(body);
+        return { ok: false, reason: perm ? 'permissions' : 'read_failed', error: perm ? 'صلاحيات ناقصة' : 'مفيش صفحات في الصفحة', url: location.href, debug: dbg };
+      }
+      return { ok: true, pages: out, url: location.href, debug: dbg };
+    } catch (e) { return { ok: false, reason: 'read_failed', error: String((e && e.message) || e) }; }
   })()`,
   instagram: `(() => {
     try {
@@ -44,9 +94,14 @@ const PROBE = {
   whatsapp: `(() => {
     try {
       const pane = document.querySelector('#pane-side');
+      const appEl = document.querySelector('#app');
       const qr = document.querySelector('canvas, [data-ref], [data-testid="qrcode"]');
-      return { loggedIn: !!pane, needsQr: !pane && !!qr };
-    } catch (e) { return { loggedIn: false, needsQr: false }; }
+      let wid = '';
+      try { wid = localStorage.getItem('last-wid') || localStorage.getItem('last-wid-md') || ''; } catch (e) { wid = ''; }
+      const search = !!document.querySelector('[aria-label*="Search"], [data-testid="chat-list-search"], div[contenteditable="true"]');
+      const loggedIn = !!(pane || wid || (appEl && search));
+      return { loggedIn: loggedIn, needsQr: !loggedIn && !!qr, signals: { pane: !!pane, app: !!appEl, wid: wid ? wid.slice(0, 40) : '', search: search, qr: !!qr }, title: (document.title || '').slice(0, 60), url: location.href };
+    } catch (e) { return { loggedIn: false, needsQr: false, signals: {} }; }
   })()`,
 };
 

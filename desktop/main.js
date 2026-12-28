@@ -799,6 +799,40 @@ const GW_URL = {
   instagram: chan.LOGIN_URL.instagram,
   whatsapp: chan.LOGIN_URL.whatsapp,
 };
+const probeWins = {};
+const probeLoaded = {};
+function probeWin(ch) {
+  const cur = probeWins[ch];
+  if (cur && !cur.isDestroyed()) return cur;
+  const w = new BrowserWindow({
+    show: false,
+    width: 1024,
+    height: 780,
+    webPreferences: {
+      partition: 'persist:' + ch + '-main',
+      preload: path.join(__dirname, 'pagehook.js'),
+      contextIsolation: false,
+      nodeIntegration: false,
+    },
+  });
+  try { w.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
+  probeWins[ch] = w;
+  w.on('closed', () => { delete probeWins[ch]; delete probeLoaded[ch]; });
+  return w;
+}
+
+async function probeWinReady(ch, url, waitMs) {
+  const w = probeWin(ch);
+  try {
+    if (!probeLoaded[ch] || w.webContents.getURL() !== url) {
+      await Promise.race([w.loadURL(url).catch(() => null), chan.sleep(20000)]);
+      probeLoaded[ch] = true;
+      await chan.sleep(waitMs || 6000);
+    }
+  } catch (e) { /* ignore */ }
+  return w;
+}
+
 let gatewayWin = null;
 let gatewayView = null;
 let gatewayCh = 'facebook';
@@ -813,7 +847,7 @@ function gwAttach(ch) {
   }
   const part = 'persist:' + c + '-main';
   const ua = uaFor(part);
-  gatewayView = new BrowserView({ webPreferences: { partition: part, contextIsolation: true, nodeIntegration: false } });
+  gatewayView = new BrowserView({ webPreferences: { partition: part, preload: path.join(__dirname, 'pagehook.js'), contextIsolation: false, nodeIntegration: false } });
   gatewayWin.addBrowserView(gatewayView);
   const size = gatewayWin.getContentSize();
   gatewayView.setBounds({ x: 0, y: 64, width: size[0], height: Math.max(120, size[1] - 64) });
@@ -877,25 +911,42 @@ ipcMain.handle('gateway:tab', async (_e, payload) => {
   return { ok: true, channel: gatewayCh };
 });
 
-ipcMain.handle('gateway:status', async (_e, payload) => {
-  const ch = String((payload && payload.channel) || gatewayCh);
+async function domStatus(ch, opts) {
+  // 1) البوابة لو مفتوحة  2) نافذة مخفية بنفس الجلسة  3) الكوكيز
   const cs = await sessionState(ch, 'main');
-  if (!gatewayView) {
-    if (cs.connected) {
-      deskLog(ch, 'main', 'session', 'متصل من الكوكيز بدون نافذة (' + cs.cookieNames.join(',') + ')');
-      return { ok: true, status: 'connected', pages: [], adAccounts: [], handles: [], via: 'cookies' };
-    }
-    deskLog(ch, 'main', 'session', 'مفيش نافذة ومفيش كوكيز معروفة — كل الكوكيز: ' + String(cs.total));
-    return { status: 'off' };
-  }
+  let wc = null;
+  let via = 'cookies';
   try {
-    const res = (await gatewayView.webContents.executeJavaScript(chan.PROBE[ch], true)) || {};
-    let status = 'off';
+    if (gatewayView && !gatewayView.webContents.isDestroyed()) {
+      wc = gatewayView.webContents;
+      via = 'gateway';
+    } else if ((opts && opts.allowHidden) || cs.connected) {
+      const w = await probeWinReady(ch, GW_URL[ch] || chan.HOME_URL[ch], 5000);
+      wc = w.webContents;
+      via = 'hidden';
+    }
+  } catch (e) { /* ignore */ }
+  let res = null;
+  if (wc) {
+    try { res = (await wc.executeJavaScript(chan.PROBE[ch], true)) || null; } catch (e) { res = null; }
+  }
+  let status = 'off';
+  if (res) {
     if (ch === 'whatsapp') status = res.loggedIn ? 'connected' : (res.needsQr ? 'needs_qr' : 'off');
     else status = res.loggedIn ? 'connected' : 'off';
-    if (!res.loggedIn && cs.connected) status = 'connected';
-    deskLog(ch, 'main', 'session', 'فحص البوابة: dom=' + (res.loggedIn ? 'داخل' : 'خارج') + ' كوكيز=' + (cs.connected ? 'موجودة' : 'مفيش') + ' (' + cs.cookieNames.join(',') + ') إجمالي ' + cs.total + ' → ' + status);
-    return { ok: true, status: status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [], via: 'probe' };
+  }
+  if (status !== 'connected' && cs.connected) status = 'connected';
+  const sig = (res && res.signals) ? (' signals=' + JSON.stringify(res.signals).slice(0, 160)) : '';
+  deskLog(ch, 'main', 'session', 'فحص(' + via + '): dom=' + (res && res.loggedIn ? 'داخل' : (res ? 'خارج' : 'مفيش قراءة')) + ' كوكيز=' + (cs.connected ? 'موجودة' : 'مفيش') + ' (' + cs.cookieNames.join(',') + ') إجمالي ' + cs.total + sig + ' → ' + status);
+  return { status: status, res: res, cs: cs, via: via };
+}
+
+ipcMain.handle('gateway:status', async (_e, payload) => {
+  const ch = String((payload && payload.channel) || gatewayCh);
+  try {
+    const st = await domStatus(ch, { allowHidden: true });
+    const res = st.res || {};
+    return { ok: true, status: st.status, name: res.title || '', pages: res.pages || [], adAccounts: res.adAccounts || [], handles: res.handles || [], via: st.via };
   } catch (e) {
     deskLog(ch, 'main', 'pages-fail', 'قراءة حالة البوابة فشلت: ' + String((e && e.message) || e).slice(0, 200));
     return { ok: false, status: 'off', error: String((e && e.message) || e).slice(0, 200) };
@@ -906,10 +957,11 @@ ipcMain.handle('gateway:status', async (_e, payload) => {
 async function recheckAllSessions(why) {
   for (const ch of ['facebook', 'instagram', 'whatsapp']) {
     try {
-      const st = await sessionState(ch, 'main');
-      chanStore.set(chanKey(ch, 'main'), { status: st.connected ? 'connected' : 'off', lastCheck: new Date().toISOString() });
-      deskLog(ch, 'main', 'recheck', why + ' → ' + (st.connected ? 'متصل' : 'غير متصل') + ' (' + st.cookieNames.join(',') + ') من ' + st.total);
-      try { if (win && !win.isDestroyed()) win.webContents.send('channel:session', { channel: ch, connected: st.connected }); } catch (e) { /* ignore */ }
+      const st = await domStatus(ch, { allowHidden: ch === 'whatsapp' });
+      const connected = st.status === 'connected';
+      chanStore.set(chanKey(ch, 'main'), { status: connected ? 'connected' : 'off', lastCheck: new Date().toISOString() });
+      deskLog(ch, 'main', 'recheck', why + ' → ' + (connected ? 'متصل' : 'غير متصل') + ' via ' + st.via);
+      try { if (win && !win.isDestroyed()) win.webContents.send('channel:session', { channel: ch, connected: connected }); } catch (e) { /* ignore */ }
     } catch (e) { /* ignore */ }
   }
 }
@@ -933,18 +985,23 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
       wc = gatewayView.webContents;
       deskLog(ch, 'main', 'pages-step', 'بنقرا من نافذة البوابة نفسها');
     } else {
-      uaFor('persist:' + ch + '-main');
-      win = new BrowserWindow({ width: 1000, height: 760, show: false, webPreferences: { partition: 'persist:' + ch + '-main', contextIsolation: true, nodeIntegration: false } });
-      try { win.webContents.setUserAgent(MODERN_UA); } catch (e) { /* ignore */ }
-      wc = win.webContents;
-      deskLog(ch, 'main', 'pages-step', 'مفيش بوابة — بنفتح نافذة مخفية بجلسة القناة');
+      const pw = probeWin(ch);
+      win = pw;
+      wc = pw.webContents;
+      deskLog(ch, 'main', 'pages-step', 'مفيش بوابة — بنستخدم نافذة مخفية بنفس الجلسة + اعتراض GraphQL');
     }
     const backUrl = usingGateway ? (wc.getURL() || '') : '';
     for (const u of urls) {
       try {
         deskLog(ch, 'main', 'pages-step', 'بنفتح ' + u);
         await Promise.race([wc.loadURL(u).catch(() => null), chan.sleep(15000)]);
-        await chan.sleep(7000);
+        await chan.sleep(9000);
+        // استنى لحد ما الاعتراض يجمع صفحات من GraphQL (أو نخلص مدة الانتظار)
+        for (let i = 0; i < 4; i++) {
+          const n = await wc.executeJavaScript('(window.__amirPages||[]).length', true).catch(() => 0);
+          if (n && n > 0) { deskLog(ch, 'main', 'pages-step', 'اعتراض GraphQL جمع ' + n + ' صفحة'); break; }
+          await chan.sleep(2500);
+        }
         const res = await Promise.race([
           wc.executeJavaScript(script, true),
           chan.sleep(12000).then(() => ({ ok: false, reason: 'timeout', error: 'القراءة خدت وقت طويل' })),
@@ -956,7 +1013,12 @@ ipcMain.handle('pages:scan', async (_e, payload) => {
           return r;
         }
         last = r;
-        deskLog(ch, 'main', 'pages-fail', u + ' → ' + (r.reason || '؟') + ': ' + String(r.error || '').slice(0, 120));
+        const dbg = r.debug || {};
+        deskLog(ch, 'main', 'pages-fail', u + ' → ' + (r.reason || '؟') + ': ' + String(r.error || '').slice(0, 120) + ' | عنوان=' + String(dbg.title || '').slice(0, 60) + ' | hook=' + String(dbg.hook || 0) + ' | rows=' + String(dbg.rows || 0));
+        if (dbg.links && dbg.links.length) {
+          deskLog(ch, 'main', 'pages-debug', 'أول لينكات في الصفحة: ' + dbg.links.slice(0, 8).map((l) => '[' + String(l.t || '').slice(0, 18) + '→' + String(l.h || '').slice(0, 40) + ']').join(' '));
+        }
+        if (dbg.hookSample && dbg.hookSample.length) deskLog(ch, 'main', 'pages-debug', 'عيّنة من الاعتراض: ' + dbg.hookSample.join(' , '));
       } catch (e) {
         last = { ok: false, reason: 'read_failed', error: String((e && e.message) || e).slice(0, 160) };
         deskLog(ch, 'main', 'pages-fail', 'استثناء في ' + u + ': ' + last.error);
