@@ -1819,6 +1819,13 @@
     if (updCheck) updCheck.addEventListener('click', async () => {
       const txt = $('upd-check-txt');
       const original = txt ? txt.textContent : '';
+      if (window.__updRunning) {
+        const mm = $('modal-update');
+        if (mm) mm.classList.remove('hidden');
+        toast('التحديث شغال بالفعل — بنكمّل من مكانه', 'ok');
+        updCheck.classList.remove('busy');
+        return;
+      }
       updCheck.classList.add('busy');
       if (txt) txt.textContent = 'بيفحص…';
       let local = '';
@@ -1862,12 +1869,17 @@
         toast('التحديث بيشتغل من نسخة الويندوز — نزّل النسخة الجديدة من صفحة التحميل', 'err');
         return;
       }
+      // قفل في الواجهة: مفيش نداء تاني وهو شغال
+      if (window.__updRunning) { setUpdateProgress(updLast.pct || 0, 'التحديث شغال بالفعل…'); return; }
+      window.__updRunning = true;
       doUpd.disabled = true;
       doUpd.textContent = 'بينزّل…';
       $('upd-later').classList.add('hidden');
       setUpdateProgress(8, 'بيبدأ التحميل…');
       try {
         const r = await window.amirppDesktop.applyUpdate();
+        window.__updRunning = false;
+        if (r && (r.joined || r.mode === 'asar')) { if (r.joined) return; }
         if (!r || !r.ok) {
           setUpdateProgress(0, 'التحديث ماقدرش يكمل: ' + ((r && r.error) || 'خطأ غير معروف'));
           doUpd.disabled = false;

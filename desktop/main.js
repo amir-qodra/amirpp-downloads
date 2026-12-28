@@ -1106,17 +1106,31 @@ async function fetchLatest() {
   }
 }
 
-function downloadTo(url, dest) {
+function downloadTo(url, dest, onProgress) {
   return new Promise((resolve, reject) => {
     const req = net.request(url);
     req.on('response', (res) => {
-      if (res.statusCode !== 200) {
+      if (res.statusCode !== 200 && res.statusCode !== 206) {
         reject(new Error('HTTP ' + res.statusCode));
         return;
       }
+      const total = Number(res.headers['content-length'] || 0);
+      let got = 0;
+      let last = 0;
       const ws = fs.createWriteStream(dest);
-      res.on('data', (chunk) => ws.write(chunk));
-      res.on('end', () => ws.end(() => resolve(dest)));
+      res.on('data', (chunk) => {
+        ws.write(chunk);
+        got += chunk.length;
+        const now = Date.now();
+        if (onProgress && (now - last > 200)) {
+          last = now;
+          try { onProgress({ transferred: got, total: total }); } catch (e) { /* ignore */ }
+        }
+      });
+      res.on('end', () => ws.end(() => {
+        if (onProgress) { try { onProgress({ transferred: got, total: total || got }); } catch (e) { /* ignore */ } }
+        resolve(dest);
+      }));
       res.on('error', (err) => reject(err));
     });
     req.on('error', (err) => reject(err));
@@ -1141,7 +1155,10 @@ async function applyAsarUpdate(info) {
   try {
     fs.mkdirSync(tmpRoot, { recursive: true });
     updateStatus({ phase: 'download', pct: 0 });
-    await downloadTo(APP_URL + info.asar.url, asarPath);
+    await downloadTo(APP_URL + info.asar.url, asarPath, (pr) => {
+      const pct = pr.total ? Math.min(99, Math.round((pr.transferred / pr.total) * 100)) : 0;
+      updateStatus({ phase: 'download', pct: pct, transferred: pr.transferred, total: pr.total });
+    });
     const buf = fs.readFileSync(asarPath);
     const h = crypto.createHash('sha256').update(buf).digest('hex');
     updateStatus({ phase: 'verify', pct: 100 });
@@ -1185,8 +1202,20 @@ async function applyAsarUpdate(info) {
   }
 }
 
-async function applyUpdate(info) {
-  if (updateBusy) return { ok: false, error: 'فيه تحديث شغال بالفعل' };
+// قفل واحد للتحديث: أي نداء تاني بيjoin على نفس العملية بدل ما يبدأ واحدة جديدة
+let updateJob = null;
+function applyUpdate(info) {
+  if (updateJob) return updateJob;
+  updateJob = (async () => {
+    try { return await applyUpdateNow(info); }
+    catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+    finally { updateJob = null; }
+  })();
+  return updateJob;
+}
+
+async function applyUpdateNow(info) {
+  if (updateBusy) return { ok: true, joined: true };
   if (!app.isPackaged) return { ok: false, error: 'التحديث بيشتغل من النسخة المثبتة بس' };
   // المسار الأساسي: app.asar بس (2 ميجا) — والكامل fallback
   if (info && info.asar && info.asar.url && !(info && info.forceFull)) {
