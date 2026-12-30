@@ -1278,11 +1278,27 @@
           else toast((out && out.error) || 'مش قادر أفتح واتساب', 'err');
         } catch (e) { toast(e.message, 'err'); }
       });
+      const test = el('button', 'btn small ghost', 'إرسال تجريبي');
+      test.addEventListener('click', async () => {
+        const num = prompt('اكتب رقم واتساب تجرب عليه (بكود الدولة، مثال 201012345678):', '');
+        if (!num) return;
+        try {
+          const r = await api('/bridge/test', { method: 'POST', body: { handle: String(num).replace(/[^0-9]/g, '') } });
+          toast('الرسالة اتحطت في الطابور — لو البرنامج مفتوح ومربوط هتوصل خلال ثواني', 'ok');
+          for (let i = 0; i < 20; i++) {
+            await new Promise((r2) => setTimeout(r2, 3000));
+            const st = await api('/bridge/test/status?id=' + encodeURIComponent(r.id));
+            if (st.status === 'sent') { toast('وصلت فعلًا ✅', 'ok'); return; }
+            if (st.status === 'failed') { toast('فشلت: ' + (st.note || 'من غير سبب'), 'err'); return; }
+          }
+          toast('لسه pending — البرنامج مش ساحب الرسالة. اتأكد إنه مفتوح والجسر شغال', 'err');
+        } catch (e) { toast(e.message, 'err'); }
+      });
       const del = el('button', 'btn small danger-ghost', 'حذف');
       del.addEventListener('click', async () => {
         try { await api('/senders', { method: 'DELETE', body: { id: sn.id } }); await loadSenders(); } catch (e) { toast(e.message, 'err'); }
       });
-      actions.append(sel, wa, tog, safe, del);
+      actions.append(sel, wa, test, tog, safe, del);
       row.append(info, actions);
       wrap.appendChild(row);
     });

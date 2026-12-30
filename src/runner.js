@@ -33,14 +33,40 @@ export class CampaignRunner {
     if (!campaignId) return;
 
     const c = await this.env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(campaignId).first();
-    if (!c || c.status !== 'running') return;
+    // awaiting_desktop كمان لازم ترجع تحاول — قبل كده كانت بتقف خالص
+    if (!c || !['running', 'awaiting_desktop'].includes(c.status)) return;
 
-    // المحاكاة اتقفلت: الحملة بتستنى البرنامج (الديسكتوب) يسحب كل رسالة ويبعت تقريرها
+    // المحاكاة اتقفلت: الرسالة لازم تتنفذ على جهاز المستخدم عن طريق الجسر.
+    // قبل كده كنا بنحوّل الحملة لـ awaiting_desktop ونمسح الـ alarm — فمفيش حاجة كانت
+    // بتتحط في الطابور اللي البرنامج بيقرا منه، والحملة كانت بتقف للأبد من غير أي إرسال.
     if (MODE === 'desktop') {
-      await this.env.DB.prepare("UPDATE campaigns SET status = 'awaiting_desktop', updated_at = ? WHERE id = ? AND status = 'running'")
-        .bind(new Date().toISOString(), campaignId).run();
-      await this.state.storage.deleteAlarm();
-      return;
+      let plan0 = [];
+      try { plan0 = JSON.parse(c.plan || '[]'); } catch { plan0 = []; }
+      if (!plan0.length) { await this.finish(campaignId); return; }
+      const bridge0 = await this.env.DB.prepare(
+        "SELECT * FROM wa_bridge WHERE user_id = ? AND status IN ('ready','pairing') ORDER BY (status = 'ready') DESC, last_seen DESC LIMIT 1",
+      ).bind(c.user_id).first();
+      const fresh0 = bridge0 && bridge0.last_seen && (Date.now() - new Date(bridge0.last_seen).getTime() < 120000);
+      if (!fresh0) {
+        // البرنامج مش متصل دلوقتي: نستنى ونحاول تاني كل ٣٠ ثانية، وبعد ١٥ دقيقة نتوقف
+        const waited = Date.now() - new Date(c.created_at || Date.now()).getTime();
+        if (waited > 15 * 60 * 1000) {
+          await this.halt(campaignId, 'no_bridge', 'البرنامج مش فاتح على الجهاز — الحملة اتوقفت');
+          return;
+        }
+        await this.env.DB.prepare("UPDATE campaigns SET status = 'awaiting_desktop', updated_at = ? WHERE id = ? AND status = 'running'")
+          .bind(new Date().toISOString(), campaignId).run();
+        await this.state.storage.setAlarm(Date.now() + 30000);
+        return;
+      }
+      if (bridge0.status !== 'ready') {
+        await this.env.DB.prepare("UPDATE wa_bridge SET status = 'ready', last_seen = ? WHERE token = ?")
+          .bind(new Date().toISOString(), bridge0.token).run();
+      }
+      if (c.status === 'awaiting_desktop') {
+        await this.env.DB.prepare("UPDATE campaigns SET status = 'running', updated_at = ? WHERE id = ?")
+          .bind(new Date().toISOString(), campaignId).run();
+      }
     }
 
     let plan = [];
@@ -126,7 +152,7 @@ export class CampaignRunner {
       // واتساب من المتصفح: لو فيه جسر جاهز على جهاز المستخدم، الرسالة تتنفذ هناك بجد
       if (String(item.channel || c.channel || '').startsWith('whatsapp')) {
         const bridge = await this.env.DB.prepare(
-          "SELECT * FROM wa_bridge WHERE user_id = ? AND status = 'ready' ORDER BY last_seen DESC LIMIT 1",
+          "SELECT * FROM wa_bridge WHERE user_id = ? AND status IN ('ready','pairing') ORDER BY (status = 'ready') DESC, last_seen DESC LIMIT 1",
         ).bind(c.user_id).first();
         if (bridge) {
           result = await this.bridgeDeliver(bridge, c, item, campaignId);
@@ -135,6 +161,10 @@ export class CampaignRunner {
             return;
           }
         }
+      }
+      if (!result && MODE === 'desktop' && String(item.channel || c.channel || '').startsWith('whatsapp')) {
+        // مفيش جسر فعليًا: منعملش محاكاة ومنحسبهاش مرسلة
+        result = { status: 'failed', note: 'مفيش جسر واتساب متصل — البرنامج مش ساحب الرسالة', real: true };
       }
       if (!result) result = await deliver({ name: item.name, handle: item.handle }, { text: item.text });
       const failed = result.status === 'failed' ? 1 : 0;

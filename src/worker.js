@@ -826,14 +826,27 @@ async function handleApi(request, env, url) {
     const b = await bridgeByToken(env, request);
     if (!b) return fail('توكن غير صالح', 401);
     const now = new Date().toISOString();
-    await env.DB.prepare('UPDATE wa_bridge SET last_seen = ? WHERE token = ?').bind(now, b.token).run();
+    await env.DB.prepare("UPDATE wa_bridge SET last_seen = ?, status = CASE WHEN status = 'pairing' THEN 'ready' ELSE status END WHERE token = ?").bind(now, b.token).run();
     if (b.status === 'blocked' || b.status === 'stopped') return json({ status: b.status, item: null });
-    const row = await env.DB.prepare(
+    // ١) شغل الرقم المربوط نفسه  ٢) لو مفيش، أي شغل للمستخدم على رقم متاح (بنتبنّاه)
+    let row = await env.DB.prepare(
       "SELECT * FROM wa_queue WHERE sender_id = ? AND status = 'pending' ORDER BY created_at ASC LIMIT 1",
     ).bind(b.sender_id).first();
-    if (!row) return json({ status: b.status, item: null });
+    let adopted = 0;
+    if (!row) {
+      row = await env.DB.prepare(
+        `SELECT q.* FROM wa_queue q JOIN senders s ON s.id = q.sender_id
+         WHERE q.user_id = ? AND q.status = 'pending' AND s.active = 1
+         ORDER BY q.created_at ASC LIMIT 1`,
+      ).bind(b.user_id).first();
+      if (row && row.sender_id !== b.sender_id) {
+        await env.DB.prepare('UPDATE wa_bridge SET sender_id = ? WHERE token = ?').bind(row.sender_id, b.token).run();
+        adopted = 1;
+      }
+    }
+    if (!row) return json({ status: b.status, item: null, senderId: b.sender_id });
     await env.DB.prepare("UPDATE wa_queue SET status = 'claimed', claimed_at = ? WHERE id = ? AND status = 'pending'").bind(now, row.id).run();
-    return json({ status: 'ready', item: { id: row.id, name: row.name, handle: row.handle, text: row.body } });
+    return json({ status: 'ready', adopted: adopted, item: { id: row.id, name: row.name, handle: row.handle, text: row.body } });
   }
 
   if (path === '/api/bridge/report' && method === 'POST') {
@@ -1536,6 +1549,31 @@ async function handleApi(request, env, url) {
       .run();
     await audit(env, user, 'wa_bridge_token', 'ربط واتساب من المتصفح للرقم ' + (sender.phone || senderId), request);
     return json({ token, senderId, phone: sender.phone || '' });
+  }
+
+  // إرسال تجريبي حقيقي: بيتحط في نفس الطابور اللي البرنامج بيقرا منه
+  if (path === '/api/bridge/test' && method === 'POST') {
+    const body = await readBody(request);
+    const phone = String((body && body.handle) || '').replace(/[^0-9]/g, '');
+    if (phone.length < 8) return fail('اكتب رقم واتساب صحيح');
+    const text = String((body && body.text) || 'رسالة تجربة من Amir++ Sender').slice(0, 500);
+    const s0 = await env.DB.prepare('SELECT * FROM senders WHERE user_id = ? AND active = 1 ORDER BY created_at ASC LIMIT 1').bind(user.id).first();
+    if (!s0) return fail('ضيف رقم واتساب الأول من صفحة الأرقام');
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      `INSERT INTO wa_queue (id, campaign_id, user_id, sender_id, contact_key, name, handle, body, status, created_at)
+       VALUES (?, 'test', ?, ?, ?, 'تجربة', ?, ?, 'pending', ?)`,
+    ).bind(id, user.id, s0.id, phone, phone, text, now).run();
+    await audit(env, user, 'bridge_test', 'إرسال تجريبي حقيقي إلى ' + phone, request);
+    return json({ ok: true, id, senderId: s0.id });
+  }
+
+  if (path === '/api/bridge/test/status' && method === 'GET') {
+    const id = new URL(request.url).searchParams.get('id') || '';
+    const row = await env.DB.prepare('SELECT status, note, claimed_at, done_at FROM wa_queue WHERE id = ? AND user_id = ?').bind(id, user.id).first();
+    if (!row) return fail('الرسالة مش موجودة', 404);
+    return json({ status: row.status, note: row.note || '', claimed: !!row.claimed_at, done: !!row.done_at });
   }
 
   if (path === '/api/bridge/status' && method === 'GET') {
