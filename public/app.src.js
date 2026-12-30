@@ -1283,6 +1283,13 @@
         const num = prompt('اكتب رقم واتساب تجرب عليه (بكود الدولة، مثال 201012345678):', '');
         if (!num) return;
         try {
+          // نشغّل الجسر الأول لو مش شغال — عشان التجربة تنجح من أول مرة
+          if (window.amirppDesktop && typeof window.amirppDesktop.bridgeStart === 'function') {
+            try {
+              const tk = await api('/bridge/token', { method: 'POST', body: { senderId: sn.id } });
+              await window.amirppDesktop.bridgeStart({ senderId: tk.senderId, token: tk.token });
+            } catch (e) { /* ignore */ }
+          }
           const r = await api('/bridge/test', { method: 'POST', body: { handle: String(num).replace(/[^0-9]/g, '') } });
           toast('الرسالة اتحطت في الطابور — لو البرنامج مفتوح ومربوط هتوصل خلال ثواني', 'ok');
           for (let i = 0; i < 20; i++) {
